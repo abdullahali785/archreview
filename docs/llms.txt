@@ -12,9 +12,9 @@ Cost: about $0.01–0.03 per review, paid to the AI provider. Limits: Python onl
 
 ## Docs
 
-- [README](https://github.com/abdullahali785/archreview/blob/main/README.md): what it does, install in 3 steps, settings, architecture rules, cost, limits
+- [README](https://github.com/abdullahali785/archreview/blob/main/README.md): what it does, install (one secret, one file, one by-hand run), settings, architecture rules, cost, limits
 - [Security](https://github.com/abdullahali785/archreview/blob/main/SECURITY.md): PR code never runs; the key reaches one step; code goes only to the AI provider
-- [Workflow templates](https://github.com/abdullahali785/archreview/tree/main/templates): the three workflows to copy
+- [Workflow templates](https://github.com/abdullahali785/archreview/tree/main/templates): `archreview.yml`, the one file to copy (reviews, index, one-time baseline); `archreview-forks.yml`, optional, for pull requests from forks
 
 ## Links
 

@@ -22,7 +22,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.bunny.net">
   <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-serif:400,400i|schibsted-grotesk:400,500,700|jetbrains-mono:400,500&display=swap">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -160,12 +160,14 @@
 <section id="how" class="paper">
   <div class="wrap">
     <p class="label">Install</p>
-    <h2>Three steps. About five minutes.</h2>
+    <h2>Three steps. One file. A few minutes.</h2>
     <ol class="steps">
       <li><span class="num">1</span><div><h3>Add your key</h3><p>Repository secret <code>AI_API_KEY</code> (Settings → Secrets and variables → Actions).</p></div></li>
-      <li><span class="num">2</span><div><h3>Copy three workflows</h3><p>From <a href="https://github.com/abdullahali785/archreview/tree/main/templates"><code>templates/</code></a> into <code>.github/workflows/</code>: the review, the index of your default branch, and the one-time baseline.</p></div></li>
-      <li><span class="num">3</span><div><h3>Open a pull request</h3><p>Run <em>Index main</em> and <em>Architecture baseline</em> once from the Actions tab. Then every pull request gets a review.</p></div></li>
+      <li><span class="num">2</span><div><h3>Copy one file</h3><p><a href="https://github.com/abdullahali785/archreview/blob/main/templates/archreview.yml"><code>templates/archreview.yml</code></a> to <code>.github/workflows/archreview.yml</code>. It reviews pull requests and keeps an index of your default branch.</p></div></li>
+      <li><span class="num">3</span><div><h3>Run it once</h3><p>Actions tab → <em>ArchReview</em> → Run workflow. It reviews the code already on your default branch. From then on, every pull request gets a review.</p></div></li>
     </ol>
+    <p class="install-note">Works the same on private and public repositories. Public repo that takes pull requests from forks?
+      Also copy <a href="https://github.com/abdullahali785/archreview/blob/main/templates/archreview-forks.yml"><code>archreview-forks.yml</code></a> (optional).</p>
     <div class="code">
       <button class="copy" type="button" data-copy="rules">Copy</button>
       <pre id="rules"><span class="c"># .architecture-review.yml (optional): your architecture rules</span>
@@ -217,7 +219,8 @@ forbidden:
     <details><summary>Which languages?</summary><p>Python for now. More languages are planned.</p></details>
     <details><summary>Which AI model does it use?</summary><p>Anthropic's Claude, with your own API key. The model is a setting (<code>model:</code>), default <code>claude-sonnet-5-5</code>.</p></details>
     <details><summary>Will it flood my pull requests with comments?</summary><p>No. One root cause is one row, there's at most one inline comment per function, low-priority notes stay folded, and problems that were already on main are kept out of the way.</p></details>
-    <details><summary>Can outside contributors trigger it?</summary><p>Only owners, members and collaborators are reviewed automatically. Anyone else needs a maintainer to add the <code>ai-review</code> label. Fork pull requests never receive your secrets.</p></details>
+    <details><summary>Can outside contributors trigger it?</summary><p>Only owners, members and collaborators are reviewed automatically. Anyone else needs a maintainer to add the <code>ai-review</code> label. Pull requests from forks are reviewed by the optional <code>archreview-forks.yml</code>, from your default branch: the fork's code never runs and never sees your key.</p></details>
+    <details><summary>Does it work on public repositories?</summary><p>Yes, with the same file. It doesn't use <code>pull_request_target</code>, which GitHub now blocks on public repositories by default, so there's no extra setting to change.</p></details>
     <details><summary>How big a repository can it handle?</summary><p>Up to 3,000 Python files. Very large repositories build their first index over a few runs.</p></details>
     <details><summary>Is it really free?</summary><p>Yes. It's MIT-licensed and has no subscription. You pay your AI provider for the calls, typically a few cents per pull request.</p></details>
   </div>

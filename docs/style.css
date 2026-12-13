@@ -141,6 +141,9 @@ table { border-collapse: collapse; width: 100%; }
 .copy { position: absolute; top: 12px; right: 12px; font: 12px var(--mono); background: transparent; color: var(--ink-dim); border: 1px solid var(--grid-major); padding: 4px 10px; cursor: pointer; }
 .copy:hover { color: var(--ink); border-color: var(--ink-dim); }
 
+.install-note { margin: -16px 0 36px; font-size: 15.5px; color: var(--paper-dim); }
+.install-note a { color: var(--paper-ink); }
+
 /* ---------- cost + security ---------- */
 .spec th, .spec td { text-align: left; padding: 14px 0; border-bottom: 1px dashed var(--grid-major); font-weight: 400; }
 .spec th { color: var(--ink-dim); }
