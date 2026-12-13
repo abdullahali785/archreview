@@ -2,9 +2,9 @@
 
 ## How the action handles your code and secrets
 
-- **PR code never runs.** Reviews use `pull_request_target` with your default branch checked
-  out. The PR's files are read through the GitHub API as data and parsed, never executed. The
-  action stops if the PR's code is checked out.
+- **PR code never runs.** Reviews check out the PR's base branch, never the PR. The PR's files
+  are read through the GitHub API as data and parsed, never executed. The action stops if the
+  PR's code is checked out.
 - **Your API key** goes only to the one step that calls the AI model. The GitHub token stays in the
   steps that read the PR and post comments; Python never sees it.
 - **Where your code goes:** the changed functions (plus a little related code from your default
@@ -14,6 +14,9 @@
   blocks or resolves anything.
 - **Untrusted text:** code, comments and guideline files are wrapped as data in the prompt.
   Text in a PR that tries to instruct the reviewer is flagged in the comment.
+- **Fork PRs** get no secrets from GitHub. With the optional `archreview-forks.yml`, a second
+  run on your default branch reviews them with your key: it finds the PR through the GitHub API
+  and checks that the commit matches, so nothing the fork controls is trusted.
 - **Outside contributors** are reviewed only after a maintainer adds the `ai-review` label
   (removed again after one review by default).
 

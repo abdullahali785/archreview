@@ -1,6 +1,6 @@
 """M5 step 2: for each changed symbol, find existing code on main that resembles it.
 
-The index (built from main by index-main.yml, restored read-only here) holds one
+The index (built from main by the workflow's index job, restored read-only here) holds one
 vector per function, method and class summary. Each changed symbol is embedded
 exactly the way the index was (same contextual header), and its nearest
 neighbours become context for the LLM: "this duplicates X", "this bypasses X".

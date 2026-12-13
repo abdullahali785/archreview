@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Stops the action when the calling workflow is set up unsafely (M8).
-# review: must be pull_request_target with the BASE branch checked out (never the PR's code).
+# review: must be pull_request with the PR's BASE branch checked out (never the PR's code), or
+#         workflow_run (archreview-forks.yml) with the default branch checked out.
 # index:  must run on the default branch (push / schedule / manual), the only place caches are saved.
 # setup:  the one-time review of main: started by hand (workflow_dispatch) on the default branch.
-# Env: MODE EVENT REF DEFAULT_BRANCH BASE_SHA WORKSPACE
+# Env: MODE EVENT REF DEFAULT_BRANCH BASE_REF PR_HEAD_SHA MERGE_SHA WORKSPACE
 set -uo pipefail
 fail() { echo "::error::$1"; exit 1; }
 
@@ -11,8 +12,20 @@ head=$(git -C "$WORKSPACE" rev-parse HEAD 2>/dev/null) || fail "No checkout foun
 
 case "$MODE" in
   review)
-    [ "$EVENT" = "pull_request_target" ] || fail "mode: review must run on pull_request_target (got $EVENT). Use the template workflow."
-    [ "$head" = "$BASE_SHA" ] || fail "The checkout is $head, not the base branch ($BASE_SHA). Never check out the PR's code: use actions/checkout with no ref."
+    if [ "$EVENT" = "workflow_run" ]; then
+      [ "$head" != "${PR_HEAD_SHA:-}" ] || fail "The checkout is the fork PR's code ($head). archreview-forks.yml checks out the default branch: actions/checkout with no ref."
+      [ "$head" = "${MERGE_SHA:-}" ] && [ -n "$DEFAULT_BRANCH" ] && [ "$REF" = "refs/heads/$DEFAULT_BRANCH" ] \
+        || fail "archreview-forks.yml must check out the default branch (actions/checkout with no ref), got $REF at ${head:0:7}."
+      echo "Setup OK: mode review (fork PR) on workflow_run at ${head:0:7}"
+      exit 0
+    fi
+    [ "$EVENT" = "pull_request" ] || fail "mode: review runs on pull_request (got $EVENT). Use the template workflow."
+    fix='Never check out the PR'"'"'s code: use actions/checkout with ref: ${{ github.base_ref }}.'
+    if [ "$head" = "${PR_HEAD_SHA:-}" ] || [ "$head" = "${MERGE_SHA:-}" ]; then
+      fail "The checkout is the PR's code ($head). $fix"
+    fi
+    branch=$(git -C "$WORKSPACE" rev-parse --abbrev-ref HEAD)
+    [ -n "${BASE_REF:-}" ] && [ "$branch" = "$BASE_REF" ] || fail "The checkout is '$branch', not the PR's base branch (${BASE_REF:-unknown}). $fix"
     ;;
   index)
     case "$EVENT" in

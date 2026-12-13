@@ -7,7 +7,7 @@ branding:
 
 inputs:
   mode:
-    description: "review (on pull_request_target), index (on pushes to the default branch) or setup (once, by hand)"
+    description: "review (on pull_request), index (on pushes to the default branch) or setup (once, by hand)"
     required: true
   api-key:
     description: "API key for the AI model (review and setup modes). Without it the review lists changed code only."
@@ -73,7 +73,9 @@ runs:
         EVENT: ${{ github.event_name }}
         REF: ${{ github.ref }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        BASE_SHA: ${{ github.sha }}
+        BASE_REF: ${{ github.base_ref }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+        MERGE_SHA: ${{ github.sha }}
         WORKSPACE: ${{ github.workspace }}
       run: bash "$GITHUB_ACTION_PATH/.github/scripts/check-setup.sh"
 
@@ -88,7 +90,33 @@ runs:
         REVIEW_LABEL_MODE: ${{ inputs.review-label-mode }}
       with:
         github-token: ${{ inputs.github-token }}
-        script: await require(process.env.ACTION_PATH + '/.github/scripts/gate.js')({ context, core });
+        # archreview-forks.yml (workflow_run): find the fork PR first; fork-pr.js applies the same rules.
+        script: |
+          const gate = context.eventName === 'workflow_run'
+            ? require(process.env.ACTION_PATH + '/.github/scripts/fork-pr.js')
+            : require(process.env.ACTION_PATH + '/.github/scripts/gate.js');
+          await gate({ github, context, core });
+
+    # A fork PR gets no secrets here: leave a marker for archreview-forks.yml (optional) and say so.
+    - name: Hand a fork PR to archreview-forks.yml
+      if: steps.gate.outputs.fork == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/archreview-fork-pr"
+        echo "This run was a PR from a fork. archreview-forks.yml reviews it from here." > "$RUNNER_TEMP/archreview-fork-pr/README.txt"
+        {
+          echo "### ArchReview: PR from a fork"
+          echo "GitHub gives fork PRs no secrets, so this run can't review it. Add \`archreview-forks.yml\`"
+          echo "(optional, from the ArchReview templates) to review fork PRs; it picks this one up automatically."
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload the fork marker
+      if: steps.gate.outputs.fork == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: archreview-fork-pr
+        path: ${{ runner.temp }}/archreview-fork-pr
+        retention-days: 1
 
     - name: Set up Python
       if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
@@ -101,8 +129,8 @@ runs:
       shell: bash
       run: python -m pip install --quiet -r "$GITHUB_ACTION_PATH/agent/requirements.txt"
 
-    # Review mode only RESTORES caches. Under pull_request_target a save would land in the
-    # default branch's cache scope, so PR data could reach other PRs. Only index mode saves.
+    # Review mode only RESTORES caches (main's index and model). Only index mode, on the default
+    # branch, saves: nothing a PR touched is ever written to a cache another run reads.
     - name: Restore embedding model
       id: model
       if: inputs.mode != 'review' || steps.gate.outputs.run == 'true'
@@ -203,14 +231,16 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       with:
         github-token: ${{ inputs.github-token }}
-        script: await require(process.env.ACTION_PATH + '/.github/scripts/fetch-pr-files.js')({ github, context, core });
+        script: |
+          require(process.env.ACTION_PATH + '/.github/scripts/fork-pr.js').attach(context);
+          await require(process.env.ACTION_PATH + '/.github/scripts/fetch-pr-files.js')({ github, context, core });
 
     - name: Run review
       if: steps.gate.outputs.run == 'true'
       shell: bash
       env:
-        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || steps.gate.outputs.head_sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number || steps.gate.outputs.pr_number }}
         PR_FILES_JSON: ${{ steps.files.outputs.path }}
         REVIEW_API_KEY: ${{ inputs.api-key || inputs.anthropic-api-key }}
         INDEX_DIR: .architecture-review-index
@@ -228,7 +258,9 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       with:
         github-token: ${{ inputs.github-token }}
-        script: await require(process.env.ACTION_PATH + '/.github/scripts/post-review.js')({ github, context, core });
+        script: |
+          require(process.env.ACTION_PATH + '/.github/scripts/fork-pr.js').attach(context);
+          await require(process.env.ACTION_PATH + '/.github/scripts/post-review.js')({ github, context, core });
 
     - name: Post inline review comments
       if: steps.gate.outputs.run == 'true'
@@ -237,7 +269,9 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       with:
         github-token: ${{ inputs.github-token }}
-        script: await require(process.env.ACTION_PATH + '/.github/scripts/post-inline.js')({ github, context, core });
+        script: |
+          require(process.env.ACTION_PATH + '/.github/scripts/fork-pr.js').attach(context);
+          await require(process.env.ACTION_PATH + '/.github/scripts/post-inline.js')({ github, context, core });
 
     - name: Remove review label
       if: steps.gate.outputs.remove_label == 'true'
@@ -247,4 +281,6 @@ runs:
         REVIEW_LABEL: ${{ inputs.review-label }}
       with:
         github-token: ${{ inputs.github-token }}
-        script: await require(process.env.ACTION_PATH + '/.github/scripts/gate.js').removeLabel({ github, context, core });
+        script: |
+          require(process.env.ACTION_PATH + '/.github/scripts/fork-pr.js').attach(context);
+          await require(process.env.ACTION_PATH + '/.github/scripts/gate.js').removeLabel({ github, context, core });

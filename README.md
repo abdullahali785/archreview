@@ -25,12 +25,17 @@ it comments only when something is worth a reviewer's time.
 
 1. Add your API key as a repository secret named `AI_API_KEY`
    (Settings → Secrets and variables → Actions).
-2. Copy the three workflows from [`templates/`](templates/) into `.github/workflows/`:
-   - `architecture-review.yml`: reviews pull requests.
-   - `index-main.yml`: keeps an index of your default branch for "similar existing code".
-   - `setup.yml`: a one-time review of the code already on your default branch.
-3. Run **Index main** once, then **Architecture baseline** (Actions tab → Run workflow).
-   Open a pull request: the review appears as a comment.
+2. Copy [`templates/archreview.yml`](templates/archreview.yml) to `.github/workflows/archreview.yml`.
+3. Run it once by hand (Actions tab → **ArchReview** → Run workflow). It indexes your default branch
+   and reviews the code already there.
+
+From then on every pull request gets a review comment. The same file keeps the index of your
+default branch up to date on every push. It works the same on private and public repositories.
+
+**PRs from forks (optional).** GitHub gives a fork's pull request no secrets, so `archreview.yml`
+can't review it. To review fork PRs too, also copy
+[`templates/archreview-forks.yml`](templates/archreview-forks.yml) to `.github/workflows/`. Outside
+authors are reviewed once a maintainer adds the `ai-review` label.
 
 The baseline run reviews the code already on your default branch and shows the top problems in
 the run summary (full report as a downloadable artifact):
@@ -39,7 +44,8 @@ the run summary (full report as a downloadable artifact):
 
 ## Settings
 
-All optional, set under `with:` in `architecture-review.yml` (or `setup.yml` for the setup ones).
+All optional, set under `with:` in `archreview.yml`: the review settings in the `review` job (and in
+`archreview-forks.yml` if you use it), the `setup-` ones and `max-cost` in the `baseline` job.
 
 | Input | Default | What it does |
 |---|---|---|
@@ -87,6 +93,8 @@ to the AI provider's API (Anthropic). Details in [SECURITY.md](SECURITY.md).
 - Python only (more languages are planned).
 - Design and architecture only: no style, no line-level bugs, no tests.
 - Repos up to 3,000 Python files; very large repos build their first index over a few runs.
+- Fork PRs need `archreview-forks.yml` and are reviewed against the default branch only.
+  Dependabot PRs aren't reviewed (GitHub gives them no secrets).
 
 ## License
 

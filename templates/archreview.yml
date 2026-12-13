@@ -1,0 +1,86 @@
+# ArchReview. Copy this file to .github/workflows/archreview.yml and add an AI_API_KEY secret
+# (Settings -> Secrets and variables -> Actions). Then run it once by hand (Actions tab ->
+# ArchReview -> Run workflow): it indexes your default branch and reviews the code already there.
+# After that, every pull request is reviewed. Change `main` below if your default branch has
+# another name. If you change review-label, change it in the review job's `if:` line too.
+# PRs from forks: also add archreview-forks.yml (optional).
+name: ArchReview
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('Review PR #{0}', github.event.pull_request.number)
+  || github.event_name == 'workflow_dispatch' && 'Index + baseline of main' || 'Index main' }}
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full-review:
+        description: "Baseline: also review every file (costs more; skipped if over max-cost)"
+        type: boolean
+        default: false
+  # Caches are deleted after 7 days unread; a run every ~5 days keeps the index on quiet repos.
+  schedule:
+    - cron: "17 6 */5 * *"
+
+permissions: {}
+
+jobs:
+  # Pull requests. Checks out the BASE branch (trusted code): never the PR's code.
+  review:
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'ai-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: archreview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.base_ref }}
+          persist-credentials: false
+      - uses: abdullahali785/archreview@v1
+        with:
+          mode: review
+          api-key: ${{ secrets.AI_API_KEY }}
+
+  # Index of the default branch (similar-code search): on every push, every ~5 days, and first
+  # thing in a by-hand run.
+  index:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    concurrency:
+      group: archreview-index
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: abdullahali785/archreview@v1
+        with:
+          mode: index
+
+  # Baseline: a by-hand run reviews the code already on the default branch, after the index.
+  baseline:
+    if: github.event_name == 'workflow_dispatch'
+    needs: index
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: abdullahali785/archreview@v1
+        with:
+          mode: setup
+          api-key: ${{ secrets.AI_API_KEY }}
+          full-review: ${{ inputs.full-review }}

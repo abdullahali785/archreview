@@ -1,0 +1,38 @@
+# ArchReview for PRs from forks (optional). Only needed by public repos that take pull requests
+# from forks: GitHub gives a fork PR's run no secrets, so archreview.yml hands it over and this
+# workflow reviews it with your key, after archreview.yml finishes. Copy it to
+# .github/workflows/archreview-forks.yml next to archreview.yml. It never runs the PR's code:
+# it checks out your default branch and reads the PR through the GitHub API, as data.
+# Outside authors are reviewed once a maintainer adds the ai-review label, as in archreview.yml.
+name: ArchReview (forks)
+run-name: Review a fork PR
+
+on:
+  workflow_run:
+    workflows: [ArchReview]        # the `name:` of archreview.yml
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  review:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read        # to see archreview.yml's hand-over marker
+    concurrency:
+      group: archreview-fork-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: abdullahali785/archreview@v1
+        with:
+          mode: review
+          api-key: ${{ secrets.AI_API_KEY }}
