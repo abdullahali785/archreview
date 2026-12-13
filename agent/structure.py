@@ -365,8 +365,11 @@ def scan_refs(repo, fi, targets, target_names, out, name_only):
         sp = own_spans.get(sym[1]) if sym[0] == fi.path else None
         if sp and sp[0] <= node.start_byte < sp[1]:
             return
+        kind = _ref_kind(node)
         out[sym].append({"file": fi.path, "line": node.start_point[0] + 1,
-                         "kind": _ref_kind(node), "enclosing": enclosing, "conf": conf})
+                         "kind": kind, "enclosing": enclosing, "conf": conf,
+                         "args": _call_args(node.parent) if kind == "call" else None,  # NEW (M8.5)
+                         "span": [node.parent.start_point[0] + 1, node.parent.end_point[0] + 1] if kind == "call" else None})
 
     # local aliases bound to a target: `from shop.orders import process_order as po` -> "po"
     aliases = {local for local, b in fi.bindings.items()
@@ -460,8 +463,16 @@ def _params(fi, name):
                 inner = c
         if inner is None:
             return []
+    out = _param_list(inner)
+    if out and out[0][0] in ("self", "cls") and d[0] == "class":
+        out = out[1:]
+    return out
+
+
+def _param_list(fn):
+    """[(name, kind, has_default)] of a function_definition node, self included."""
     out, mode = [], "pos"
-    for p in inner.child_by_field_name("parameters").named_children:
+    for p in fn.child_by_field_name("parameters").named_children:
         t = p.type
         if t == "keyword_separator":
             mode = "kwonly"; continue
@@ -477,8 +488,207 @@ def _params(fi, name):
             out.append((_txt(p.named_children[0]), mode, False))
         elif t in ("default_parameter", "typed_default_parameter"):
             out.append((_txt(p.child_by_field_name("name")), mode, True))
-    if out and out[0][0] in ("self", "cls") and d[0] == "class":
-        out = out[1:]
+    return out
+
+
+# NEW (M8.5): methods. Top-level symbols only reach a method through its class, and a class's
+# signature is its __init__, so `PricingService.quote` gaining a required parameter went unseen
+# (Food-Delivery PR #1). Calls go through instances (`self.pricing.quote(...)`), whose type a
+# parser can't know: they are matched by method name, and only count as confirmed callers when
+# nothing else in the repo (another class's method, a function) has that name.
+
+def _class_methods(class_inner):
+    """{name: (function node, static)} for public-call methods in the class body. Properties
+    are skipped: changing one never changes how it is called."""
+    out = {}
+    body = class_inner.child_by_field_name("body")
+    for ch in body.named_children if body is not None else []:
+        fn = ch.child_by_field_name("definition") if ch.type == "decorated_definition" else ch
+        if fn is None or fn.type != "function_definition":
+            continue
+        decos = [_txt(d).lstrip("@").strip() for d in ch.named_children if d.type == "decorator"] \
+            if ch.type == "decorated_definition" else []
+        if any(d == "property" or d.endswith((".setter", ".getter", ".deleter")) or d.endswith("cached_property")
+               for d in decos):
+            continue
+        out[_txt(fn.child_by_field_name("name"))] = (fn, "staticmethod" in decos)
+    return out
+
+
+def _sig_text(fn):
+    params = re.sub(r"\s+", " ", _txt(fn.child_by_field_name("parameters")))
+    ret = fn.child_by_field_name("return_type")
+    return params + (" -> " + re.sub(r"\s+", " ", _txt(ret)) if ret is not None else "")
+
+
+def _method_params(fn, static):
+    out = _param_list(fn)
+    return out if static or not out or out[0][1] != "pos" else out[1:]   # drop self / cls
+
+
+def method_changes(base_fi, fi, name):
+    """Public methods of class `name` whose signature differs between main and the PR, or that
+    the PR removed: [{method, before, after, verdict}]. Private (_x) methods and dunders are left
+    out: callers outside the class are rare, and __init__ is the class's own signature."""
+    b = base_fi.defs.get(name) if base_fi else None
+    h = fi.defs.get(name) if fi else None
+    if not b or not h or b[0] != "class" or h[0] != "class":
+        return []
+    before, after = _class_methods(b[2]), _class_methods(h[2])
+    out = []
+    for m in sorted(before):
+        if m.startswith("_"):
+            continue
+        bfn, bstatic = before[m]
+        if m not in after:
+            out.append({"method": m, "before": _sig_text(bfn), "after": None, "verdict": "method removed"})
+            continue
+        afn, astatic = after[m]
+        if _sig_text(bfn) == _sig_text(afn) and bstatic == astatic:
+            continue
+        out.append({"method": m, "before": _sig_text(bfn), "after": _sig_text(afn),
+                    "verdict": compat(_method_params(bfn, bstatic), _method_params(afn, astatic))})
+    return out
+
+
+def attr_calls(fi, names, out):
+    """Append every call written `<something>.name(...)` in fi, name in names, to out[name]."""
+    stack = [(fi.tree.root_node, "<module>")]
+    while stack:
+        node, enc = stack.pop()
+        t = node.type
+        if t in _SKIP_SUBTREES:
+            continue
+        if t in ("function_definition", "class_definition"):
+            nm = _txt(node.child_by_field_name("name"))
+            enc = nm if enc == "<module>" else f"{enc}.{nm}"
+        elif t == "call":
+            fn = node.child_by_field_name("function")
+            if fn is not None and fn.type == "attribute":
+                a = _txt(fn.child_by_field_name("attribute"))
+                if a in names:
+                    out[a].append({"file": fi.path, "line": node.start_point[0] + 1, "kind": "call",
+                                   "enclosing": enc, "conf": "name-only", "args": _call_args(node),
+                                   "span": [node.start_point[0] + 1, node.end_point[0] + 1]})
+        stack.extend((ch, enc) for ch in node.children)
+
+
+# NEW (M8.5): is a call still written for the old signature? A file the PR edited isn't proof its
+# calls were updated (Food-Delivery PR #1 edited dispatch.py but left eta_minutes(km, vehicle) with
+# 2 arguments after a 3rd became required). Each call's arguments are checked against the new
+# parameters instead; only what can't be checked falls back to "is the file untouched".
+
+def _call_args(call):
+    """How a call node passes arguments: {"pos": n, "kw": [names], "splat": bool}."""
+    al = call.child_by_field_name("arguments") if call is not None else None
+    if al is None:
+        return None
+    if al.type == "generator_expression":   # f(x for x in y)
+        return {"pos": 1, "kw": [], "splat": False}
+    pos, kw, splat = 0, [], False
+    for a in al.named_children:
+        if a.type == "comment":
+            continue
+        if a.type == "keyword_argument":
+            kw.append(_txt(a.child_by_field_name("name")))
+        elif a.type in ("list_splat", "dictionary_splat"):
+            splat = True
+        else:
+            pos += 1
+    return {"pos": pos, "kw": kw, "splat": splat}
+
+
+def call_fits(args, params):
+    """True: a call passing `args` works with `params` (self already dropped). False: Python would
+    raise TypeError (too many arguments, unknown or doubled keyword, missing required parameter).
+    None: can't tell (not a call, or *args / **kwargs at the call)."""
+    if args is None or params is None or args["splat"]:
+        return None
+    pos = [n for n, k, _ in params if k == "pos"]
+    names = {n for n, k, _ in params if k in ("pos", "kwonly")}
+    if args["pos"] > len(pos) and not any(k == "varargs" for _, k, _ in params):
+        return False
+    given = set(pos[:args["pos"]])
+    for k in args["kw"]:
+        if k in given or (k not in names and not any(kk == "varkw" for _, kk, _ in params)):
+            return False
+        given.add(k)
+    return all(n in given for n, k, dflt in params if k in ("pos", "kwonly") and not dflt)
+
+
+def still_old(refs, before, after, changed, written, removed=False):
+    """References still written for the old signature, in any file (the PR's own included):
+      - a call that no longer fits `after` (Python raises TypeError), or any call if `removed`;
+      - a call on a line the PR didn't write whose positional arguments now land on different
+        parameters: quote(lines, km, "WELCOME") still runs, but "WELCOME" is now the region.
+        A line the PR wrote is trusted as updated (the same text can be either);
+      - what can't be checked (passed as a value, subclassed, *args at the call): only in files
+        the PR doesn't touch, as before.
+    written: {path: set of line numbers the PR added}."""
+    out = []
+    pos = lambda ps: [n for n, k, _ in ps or [] if k == "pos"]
+    for x in refs:
+        a = x.get("args")
+        if a is None or a["splat"]:
+            old = x["file"] not in changed
+        elif removed or not call_fits(a, after):
+            old = True
+        elif x.get("span") and any(ln in written.get(x["file"], ()) for ln in range(x["span"][0], x["span"][1] + 1)):
+            old = False
+        else:
+            # only a call written for the OLD signature can be silently shifted
+            old = (before is not None and call_fits(a, before) is True
+                   and pos(before)[:a["pos"]] != pos(after)[:a["pos"]])
+        if old:
+            out.append(x)
+    return out
+
+
+def _written(pr_files):
+    """{path: line numbers (new side) the PR added or changed}, from each file's patch."""
+    out = {}
+    for f in pr_files:
+        lines, new = set(), 0
+        for ln in (f.get("patch") or "").splitlines():
+            if ln.startswith("@@"):
+                m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", ln)
+                new = int(m.group(1)) if m else new
+            elif ln.startswith("+"):
+                lines.add(new); new += 1
+            elif ln.startswith("-") or ln.startswith("\\"):
+                continue
+            else:
+                new += 1
+        out[f.get("filename", "")] = lines
+    return out
+
+
+def _defined_names(repo, names):
+    """How many places in the repo define each name: top-level functions + methods of top-level
+    classes. 1 means a `.name(...)` call can only be that one method."""
+    count = defaultdict(int)
+    for fi in repo.info.values():
+        for n, (kind, _o, inner) in fi.defs.items():
+            if kind == "function" and n in names:
+                count[n] += 1
+            elif kind == "class":
+                for m in _class_methods(inner):
+                    if m in names:
+                        count[m] += 1
+    return count
+
+
+def breaking_changes(sym):
+    """[(label, reason, untouched refs)]: the changes in this symbol that break code the PR
+    doesn't touch. One place decides this for the ranker, the severity rule and the score.
+    Method calls are matched by name, so ambiguous names never count here (prompt only)."""
+    out = []
+    sig = sym.get("signature") or {}
+    if sig and sig.get("verdict") != "compatible" and sym.get("callers_not_updated"):
+        out.append((sym["symbol"], sig["verdict"], sym["callers_not_updated"]))
+    for m in sym.get("methods") or []:
+        if m["verdict"] != "compatible" and m["callers_not_updated"] and not m["ambiguous"]:
+            out.append((f"{sym['symbol']}.{m['method']}", m["verdict"], m["callers_not_updated"]))
     return out
 
 
@@ -491,6 +701,13 @@ def compat(before, after):
     old_pos = [n for n, k, _ in before if k == "pos"]
     new_pos = [n for n, k, _ in after if k == "pos"]
     if new_pos[:len(old_pos)] != old_pos and not has_varargs:
+        # NEW (M8.5): a parameter inserted in the middle (quote(lines, km, region, promo=None)):
+        # name it, it's what a reader needs to know. Anything else is a reorder/rename/removal.
+        inserted = [n for n in new_pos if n not in old_pos]
+        if inserted and [n for n in new_pos if n not in inserted][:len(old_pos)] == old_pos:
+            req = [n for n, k, dflt in after if n in inserted and not dflt]
+            return (f"new required parameter '{req[0]}'" if req
+                    else f"new parameter '{inserted[0]}' shifts the positional parameters after it")
         return "positional parameters removed/reordered/renamed"
     new_by = {n: (k, dflt) for n, k, dflt in after}
     for n, k, dflt in before:
@@ -698,6 +915,7 @@ def build_context(repo_root, pr_files, results, views=None):
             scanned += 1
 
     symbols = []
+    written = _written(pr_files)  # NEW (M8.5)
     for r in results:
         key = (r["file"], r["symbol"])
         if key not in targets:
@@ -713,8 +931,12 @@ def build_context(repo_root, pr_files, results, views=None):
         # as "added" even though callers on main already depend on it.
         sig_changed = (sig_before is not None and sig_after is not None
                        and sig_before != sig_after)
-        stale = [x for x in rs if x["file"] not in changed] if sig_changed else []
         verdict = compat(_params(base.info.get(r["file"]), r["symbol"]), _params(fi, r["symbol"])) if sig_changed else None
+        # CHANGED (M8.5): breaking -> the calls whose arguments no longer fit, wherever they are;
+        # compatible -> (for context only) the references in files this PR doesn't touch
+        stale = (still_old(rs, _params(base.info.get(r["file"]), r["symbol"]), _params(fi, r["symbol"]), changed, written)
+                 if sig_changed and verdict != "compatible"
+                 else [x for x in rs if x["file"] not in changed] if sig_changed else [])
         no_only = name_only.get(r["symbol"], []) if fi.defs[r["symbol"]][0] == "function" else []
         unused = None
         exists_on_base = sig_before is not None
@@ -739,9 +961,38 @@ def build_context(repo_root, pr_files, results, views=None):
             "callers": rs,
             "signature": {"before": sig_before, "after": sig_after, "verdict": verdict} if sig_changed else None,
             "callers_not_updated": stale,
+            "methods": [dict(m, callers_not_updated=[], ambiguous=False)   # NEW (M8.5), filled below
+                        for m in (method_changes(base.info.get(r["file"]), fi, r["symbol"])
+                                  if r["file"] in base_changed else [])],
             "fan_out": _fanout(head, fi, r["symbol"]),
             "unused": unused,
         })
+
+    # NEW (M8.5): who still calls a changed method the old way, in files this PR doesn't touch.
+    risky = {m["method"] for s in symbols for m in s["methods"] if m["verdict"] != "compatible"}
+    if risky:
+        calls = defaultdict(list)
+        needles = [b"." + n.encode() for n in risky]
+        for path, fi in head.info.items():
+            if time.monotonic() - t0 > TIME_BUDGET_S:
+                limits.add(f"time budget {TIME_BUDGET_S}s hit (some files not scanned)")
+                break
+            if any(nd in fi.src for nd in needles):   # the PR's own files too (M8.5)
+                attr_calls(fi, risky, calls)
+        defined = _defined_names(head, risky)
+        for s in symbols:
+            now = _class_methods(head.info[s["file"]].defs[s["symbol"]][2]) if s["methods"] else {}
+            was = _class_methods(base.info[s["file"]].defs[s["symbol"]][2]) if s["methods"] else {}
+            for m in s["methods"]:
+                if m["verdict"] != "compatible":
+                    after = _method_params(*now[m["method"]]) if m["method"] in now else None
+                    before = _method_params(*was[m["method"]]) if m["method"] in was else None
+                    m["callers_not_updated"] = sorted(
+                        still_old(calls.get(m["method"], []), before, after, changed, written,
+                                  removed=m["after"] is None),
+                        key=lambda x: (x["file"], x["line"]))
+                    # changed: this method is the one definition; removed: nothing else defines it
+                    m["ambiguous"] = defined.get(m["method"], 0) != (0 if m["after"] is None else 1)
 
     head_g, base_g = head.import_graph(), base.import_graph()
     cycles = new_cycles(head_g, base_g, changed & set(head.info),
@@ -780,6 +1031,11 @@ def log_summary(ctx):
         if sym["signature"]:
             bits.append(f"SIGNATURE {sym['signature']['before']} -> {sym['signature']['after']} [{sym['signature']['verdict']}]; "
                         f"{len(sym['callers_not_updated'])} callers not updated")
+        for m in sym.get("methods") or []:
+            bits.append(f"METHOD {m['method']} {m['before']} -> {m['after']} [{m['verdict']}]"
+                        + (f"; {len(m['callers_not_updated'])} same-name calls not updated"
+                           + (" (name also defined elsewhere)" if m["ambiguous"] else "")
+                           if m["verdict"] != "compatible" else ""))
         if sym["unused"]:
             bits.append("UNUSED")
         print(f"[structure] {safe_path(sym['file'])}::{safe_name(sym['symbol'])}: " + "; ".join(bits))
@@ -810,9 +1066,22 @@ def prompt_block(ctx, id_map):
         if sym["signature"]:
             b.append(f"  signature changed: {sym['signature']['before']} -> {sym['signature']['after']} "
                      f"[{'backward-compatible' if sym['signature']['verdict'] == 'compatible' else 'BREAKING: ' + sym['signature']['verdict']}]; "
-                     f"{len(sym['callers_not_updated'])} reference(s) in files this PR does not touch"
+                     + (f"{len(sym['callers_not_updated'])} reference(s) in files this PR does not touch"
+                        if sym['signature']['verdict'] == 'compatible' else
+                        f"{len(sym['callers_not_updated'])} reference(s) still use the old form")
                      + (": " + ", ".join(_caller_str(c) for c in sym["callers_not_updated"][:4])
                         if sym["callers_not_updated"] else ""))
+        for m in sym.get("methods") or []:
+            line = (f"  method {safe_name(m['method'])} " +
+                    ("removed" if m["after"] is None else f"signature changed: {m['before']} -> {m['after']}")
+                    + f" [{'backward-compatible' if m['verdict'] == 'compatible' else 'BREAKING: ' + m['verdict']}]")
+            if m["verdict"] != "compatible":
+                cs = m["callers_not_updated"]
+                line += (f"; {len(cs)} call(s) `.{safe_name(m['method'])}(` still use the old form"
+                         + (": " + ", ".join(_caller_str(c) for c in cs[:4]) if cs else "")
+                         + (" (other code defines the same name: some calls may not be this method)"
+                            if m["ambiguous"] and cs else ""))
+            b.append(line)
         if sym["unused"]:
             b.append(f"  new symbol: {sym['unused']}")
         if sym["fan_out"]:
@@ -856,7 +1125,15 @@ def render_md(ctx):
         if s["signature"]:
             v = s["signature"]["verdict"]
             notes.append(("signature changed (compatible)" if v == "compatible" else f"**breaking**: {v}")
-                         + f", {len(s['callers_not_updated'])} untouched ref(s)")
+                         + (f", {len(s['callers_not_updated'])} untouched ref(s)" if v == "compatible"
+                            else f", {len(s['callers_not_updated'])} old-form ref(s)"))
+        for m in s.get("methods") or []:
+            if m["verdict"] == "compatible":
+                notes.append(f"method {safe_name(m['method'])}: signature changed (compatible)")
+            else:
+                notes.append(f"**breaking** method {safe_name(m['method'])}: {m['verdict']}, "
+                             f"{len(m['callers_not_updated'])} old-form call(s)"
+                             + (" (name not unique)" if m["ambiguous"] and m["callers_not_updated"] else ""))
         if s["unused"]:
             notes.append("new, no references")
         if s["name_only"]:

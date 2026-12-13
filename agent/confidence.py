@@ -4,7 +4,7 @@ point is explained. Starts at 10; each deduction names the fact behind it. A fac
 to raise (breaking change, new cycle) counts once: as its finding, or here only if the AI missed it.
 Design only: no tests or CI are run.
 """
-from structure import safe_label
+from structure import safe_label, breaking_changes
 
 HIGH, HIGH_CAP = 3, 6
 MEDIUM, MEDIUM_CAP = 1, 3
@@ -46,11 +46,10 @@ def score(ctx, report, huge_pr):
 
     raised = {(f["file"], f["symbol"], f["category"]) for f in design}
     st = ctx.get("structure") or {}
-    missed = [s for s in st.get("symbols", [])
-              if (s.get("signature") or {}).get("verdict") not in (None, "compatible") and s.get("callers_not_updated")
-              and (s["file"], s["symbol"], "api-compatibility") not in raised]
+    missed = [b[0] for s in st.get("symbols", []) for b in breaking_changes(s)[:1]   # CHANGED (M8.5): methods too
+              if (s["file"], s["symbol"], "api-compatibility") not in raised]
     add(_capped(len(missed), MISSED_BREAKING, MISSED_BREAKING_CAP),
-        f"breaking signature change with callers not updated: {', '.join('`' + safe_label(s['symbol']) + '`' for s in missed[:3])}")
+        f"breaking signature change with callers not updated: {', '.join('`' + safe_label(n) + '`' for n in missed[:3])}")
     if st.get("cycles") and not any(f["category"] == "dependency-cycle" for f in design):
         add(MISSED_CYCLE, "new import cycle: " + " → ".join(safe_label(m) for m in st["cycles"][0]))
 

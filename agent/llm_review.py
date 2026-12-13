@@ -16,6 +16,7 @@ import functools, hashlib, json, os, re, secrets  # CHANGED (M5): functools
 from findings_policy import MAX_LOW, related_ids_schema, apply as apply_policy, related_suffix
 from structure import prompt_block as structure_block  # M4b
 from structure import safe_label, safe_path  # NEW (M5)
+from structure import breaking_changes  # NEW (M8.5)
 from retrieve import select_context  # NEW (M5)
 from rules import prompt_block as rules_block  # NEW (M6)
 from rules import _mod as rule_mod, _under as rule_under  # NEW (M7)
@@ -116,11 +117,12 @@ Fields:
   symbol's own code where the problem shows. It only places the comment; never paraphrase.
 
 <structure> block (trusted static analysis, per S id):
-- Fan-in, signature changes, references in files the PR doesn't touch, calls, new symbols
+- Fan-in, signature changes, references still written for the old signature, calls, new symbols
   with no references, NEW import cycles. Use it to judge blast radius; don't restate its
   numbers. High fan-in raises the stakes of a problem; low fan-in lowers them.
-- A BREAKING signature change with untouched references: "api-compatibility", high. Say how
-  many callers break; suggest a default/keyword-only parameter or a new function.
+- A BREAKING signature change with references that still use the old form: "api-compatibility", high. Say how
+  many callers break; suggest a default/keyword-only parameter or a new function. "method X"
+  lines are the same for a class's methods: report them on the class's S id.
 - A NEW import cycle: "dependency-cycle", medium or high, on the symbol the block names.
 - A new symbol with no references: "dead-code", low, only if clearly an unused helper. Skip
   public functions in a new module.
@@ -233,8 +235,7 @@ def risk_ranker(structure=None, rules=None, retrieval=None):
     def key(s):
         k = (s["file"], s["symbol"])
         st = st_by.get(k, {})
-        sig = st.get("signature") or {}
-        breaking = bool(sig) and sig.get("verdict") != "compatible" and bool(st.get("callers_not_updated"))
+        breaking = bool(breaking_changes(st)) if st else False  # CHANGED (M8.5): methods too
         return (breaking, s["file"] in hot_files, k in similar, st.get("fan_in", 0), s["lines"][1] - s["lines"][0])
     return key
 
@@ -476,12 +477,14 @@ TABLE_HEAD = ["| | Symbol | Issue | Fix |", "|:-:|---|---|---|"]
 def fold_duplicates(findings, by_sid=None, files_by_name=None):
     """NEW (M7): see the call site. Returns the findings without folded duplicate-logic rows;
     the host finding gains "also_refs" (rendered as 'also duplicates ...') and, when the folded
-    finding's evidence quote is verified inside the symbol, "also_lines" (', line 34')."""
-    serious = lambda f: f["severity"] in ("high", "medium") and f["category"] not in (
-        "duplicate-logic", "suspicious-instruction")
+    finding's evidence quote is verified inside the symbol, "also_lines" (', line 34').
+    CHANGED (M8.5): the host is an earlier duplicate-logic finding on the same symbol, never a
+    finding of another category (Food-Delivery PR #2: "copies the promo table" vanished into a
+    shared-state row, a different problem with a different fix)."""
     out = []
-    for f in findings:
-        host = (next((h for h in findings if h is not f and h["symbol_id"] == f["symbol_id"] and serious(h)), None)
+    for i, f in enumerate(findings):
+        host = (next((h for h in findings[:i] if h["symbol_id"] == f["symbol_id"]
+                      and h["category"] == "duplicate-logic" and any(h is o for o in out)), None)
                 if f["category"] == "duplicate-logic" else None)
         if host is None:
             out.append(f)
@@ -493,8 +496,45 @@ def fold_duplicates(findings, by_sid=None, files_by_name=None):
             ln = evidence_line(c, f.get("evidence"), files_by_name, set(range(c["lines"][0], c["lines"][1] + 1)))
             if ln is not None and ln not in host.setdefault("also_lines", []):
                 host["also_lines"].append(ln)
-        print(f"[llm] folded {f['symbol_id']} duplicate-logic into {host['category']} (same symbol, same root cause)")
+        print(f"[llm] folded {f['symbol_id']} duplicate-logic into the earlier duplicate-logic finding (same symbol)")
     return out
+
+
+# NEW (M8.5): a change that the static analysis shows breaks calls the PR didn't update
+# is high, decided by our code, not the AI (Food-Delivery PR #1: the AI called a breaking change
+# medium, and missed PricingService.quote gaining a required parameter).
+BREAKING_SUGGESTION = ("Keep old calls working (give the new parameter a default, or add a new "
+                       "function), or update those callers in this PR.")
+
+
+def enforce_breaking(findings, chosen, structure):
+    """api-compatibility findings on a symbol with a confirmed breaking change become high; when
+    the AI raised none there, one is added. Returns the added findings (not yet in any list)."""
+    st_by = {(s["file"], s["symbol"]): s for s in (structure or {}).get("symbols", [])}
+    added = []
+    for c in chosen:
+        br = breaking_changes(st_by.get((c["file"], c["symbol"]), {}))
+        if not br:
+            continue
+        mine = [f for f in findings if f["symbol_id"] == c["id"] and f["category"] == "api-compatibility"]
+        for f in mine:
+            if f["severity"] != "high":
+                print(f"[llm] {c['id']} api-compatibility: severity {f['severity']} -> high "
+                      f"(breaking change, calls still use the old form)")
+                f["severity"] = "high"
+        if mine:
+            continue
+        label, reason, refs = br[0]
+        n_files = len({r["file"] for r in refs})
+        name = label.split(".")[-1] if "." in label else ("__init__" if c.get("type") == "class" else label)
+        added.append({
+            "symbol_id": c["id"], "severity": "high", "category": "api-compatibility",
+            "message": (f"{label} breaks existing calls ({reason}): {len(refs)} call(s) in {n_files} "
+                        f"file(s) still use the old form."),
+            "suggestion": BREAKING_SUGGESTION, "evidence": f"def {name}(",
+            "related_ids": [], "reference_ids": [], "guideline_quote": "", "guideline": None})
+        print(f"[llm] {c['id']} api-compatibility added by code: {label} ({reason}), {len(refs)} old-form call(s)")
+    return added
 
 
 def guideline_suffix(f):
@@ -918,6 +958,12 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     for sid, cat, was, now in kept:
         print(f"[llm] {sid} {cat}: severity kept at {now} (this run said {was}; code unchanged since posted)")
     report["severity_kept"] = len(kept)
+    # NEW (M8.5): after keep_severity, so an earlier "medium" can't hold a proven break down.
+    added = enforce_breaking([f for r in ok for f in r["findings"]], chosen, structure)
+    if added:
+        ok[0]["findings"].extend(added)
+        report["state"]["present"] = sorted(set(report["state"]["present"]) | {
+            _fingerprint(sent[f["symbol_id"]]["file"], sent[f["symbol_id"]]["symbol"], f["category"]) for f in added})
     for f in [f for r in ok for f in r["findings"]]:  # NEW (M8): keep a guideline citation only if it's real
         q = f.get("guideline_quote", "")
         f["guideline"] = cite_guideline(q, guidelines or [])
@@ -939,10 +985,9 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     for f in repeats:
         print(f"[llm] dropped {f['symbol_id']} {f['category']}: repeats a rule violation already in the summary")
 
-    # NEW (M7): one root cause, one row. A duplicate-logic finding on a symbol that also has
-    # another medium/high design finding is the same problem seen twice (eval case 11: the
-    # handler both "does too much" and "copies handle_checkout"; one fix covers both). Its
-    # citation is kept on the other finding as "also duplicates ...", its own row is dropped.
+    # NEW (M7), CHANGED (M8.5): one symbol copying code from several places is one row ("also
+    # duplicates ..."). Copied code is never folded into a different kind of finding: it has
+    # its own fix (reuse the original), and folding hid it (Food-Delivery PR #2).
     findings = fold_duplicates(findings, sent, files_by_name)
     old = []
     if not existing:  # NEW (M8.5): the setup run reviews main itself; everything there is "already on main"
