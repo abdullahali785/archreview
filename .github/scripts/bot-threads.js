@@ -60,4 +60,4 @@ function previousFindings(threads) {
   return out;
 }
 
-module.exports = { MARKER, MARK_RE, BOTS, botThreads, previousFindings };
+module.exports = { MARKER, MARK_RE, BOTS, HEADER_RE, botThreads, previousFindings };

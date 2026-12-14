@@ -14,9 +14,11 @@
 //   - the finding comes back: on an open "addressed" thread -> reply "Raised again";
 //     on a thread a person resolved after the bot said "addressed" -> post it fresh;
 //     on a thread a person resolved without that -> leave it (they dismissed it)
+//   - the finding comes back at another severity (kept/raised by our code): the open thread's
+//     first line is rewritten to match, so the thread never disagrees with the summary
 const fs = require('fs');
 
-const { MARKER, MARK_RE, BOTS, botThreads } = require('./bot-threads.js');
+const { MARKER, MARK_RE, BOTS, HEADER_RE, botThreads } = require('./bot-threads.js');
 const MAX_NEW = 10;     // hard cap per run, independent of the Python side
 const MAX_ACTIONS = 20; // replies + marker updates per run
 const HEX = /^[0-9a-f]{12}$/;
@@ -137,6 +139,7 @@ module.exports = async ({ github, context, core }) => {
 
   if (!threads || !state) return;
   const present = new Set(state.present);
+  const byFp = new Map(wanted.map(c => [c.fp, c]));
   let actions = 0;
   const act = async (what, fn) => {
     if (actions >= MAX_ACTIONS) return;
@@ -159,10 +162,26 @@ module.exports = async ({ github, context, core }) => {
       // in which the finding was still raised.
       const path = state.renamed[t.path] || t.path;
       const now = (state.reviewed[path] || {})[t.sym];
+      let body = t.firstBody;
+      const what = [];
       if (state.complete && t.sym && t.code && now && now !== t.code) {
-        await act(`Updated marker on ${t.path} (${t.fp})`, () => github.rest.pulls.updateReviewComment({
-          owner, repo, comment_id: t.firstId,
-          body: t.firstBody.replace(MARK_RE, `${MARKER}${t.fp} sym=${t.sym} code=${now}`),
+        body = body.replace(MARK_RE, `${MARKER}${t.fp} sym=${t.sym} code=${now}`);
+        what.push('marker');
+      }
+      // M8.5: same finding, new severity (Food-Delivery PR #1: the summary said high, the
+      // thread still said medium). Only the header line changes; message and marker stay.
+      const oldH = body.match(HEADER_RE);
+      const w = byFp.get(t.fp);
+      const newH = w && w.body.match(HEADER_RE);
+      if (oldH && newH && oldH[1] === newH[1] && oldH[2] !== newH[2]) {
+        const parts = body.split('\n\n');
+        parts[0] = w.body.split('\n\n')[0];
+        body = parts.join('\n\n');
+        what.push(`severity ${oldH[2]} -> ${newH[2]}`);
+      }
+      if (what.length) {
+        await act(`Updated ${what.join(' + ')} on ${t.path} (${t.fp})`, () => github.rest.pulls.updateReviewComment({
+          owner, repo, comment_id: t.firstId, body,
         }));
       }
       continue;
