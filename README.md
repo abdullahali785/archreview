@@ -10,8 +10,6 @@
   <a href="https://github.com/abdullahali785/archreview/releases"><img src="https://img.shields.io/github/v/release/abdullahali785/archreview?label=release" alt="Latest release"></a>
   <a href="https://github.com/marketplace/actions/archreview"><img src="https://img.shields.io/badge/Marketplace-ArchReview-2f6feb?logo=github" alt="GitHub Marketplace"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/cost-~%240.02%20per%20review-2ea44f" alt="About $0.02 per review">
-  <img src="https://img.shields.io/badge/eval-40%2F42%20problems%20found-8250df" alt="Eval: 40 of 42 planted problems found">
 </p>
 
 <p align="center">
