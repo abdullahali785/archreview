@@ -109,6 +109,7 @@ nav .gh { color: var(--ink); border: 1px solid var(--grid-major); padding: 4px 1
 .paper .shot img { border-color: var(--paper-line); box-shadow: 10px 10px 0 rgba(13, 42, 79, .08); }
 table { border-collapse: collapse; width: 100%; }
 .caveat { margin-top: 28px; font-size: 14px; color: var(--paper-dim); font-style: italic; }
+.caveat a { color: var(--paper-ink); }
 
 /* ---------- cards ---------- */
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--grid-major); border-left: 1px solid var(--grid-major); }
