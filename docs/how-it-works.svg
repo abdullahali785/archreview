@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 450" width="1100" height="450" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>How ArchReview works: the pull request and your default branch go into ArchReview, which runs in your GitHub Actions runner (facts by code, AI review with your key, checked by code) and posts a summary comment and inline comments.</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#9fb8d8"/>
+    </marker>
+  </defs>
+  <rect width="1100" height="450" rx="14" fill="#0d2a4f"/>
+
+  <!-- inputs -->
+  <g>
+    <rect x="30" y="30" width="260" height="150" rx="8" fill="#12355f" stroke="#3c5f8a"/>
+    <text x="52" y="66" fill="#e8f1ff" font-size="19" font-weight="700">Pull request</text>
+    <text x="52" y="98" fill="#9fb8d8" font-size="15">Changed files, read through</text>
+    <text x="52" y="120" fill="#9fb8d8" font-size="15">the GitHub API as data.</text>
+    <text x="52" y="152" fill="#ff8a6e" font-size="15">Never checked out, never run.</text>
+
+    <rect x="30" y="210" width="260" height="170" rx="8" fill="#12355f" stroke="#3c5f8a"/>
+    <text x="52" y="246" fill="#e8f1ff" font-size="19" font-weight="700">Default branch</text>
+    <text x="52" y="278" fill="#9fb8d8" font-size="15">Index of existing code</text>
+    <text x="52" y="304" fill="#9fb8d8" font-size="14" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">.architecture-review.yml</text>
+    <text x="52" y="330" fill="#9fb8d8" font-size="15">AGENTS.md, CLAUDE.md, ADRs</text>
+    <text x="52" y="356" fill="#9fb8d8" font-size="15">(optional)</text>
+  </g>
+
+  <!-- ArchReview -->
+  <g>
+    <rect x="345" y="30" width="410" height="350" rx="8" fill="#12355f" stroke="#ff5a36" stroke-width="2"/>
+    <text x="370" y="66" fill="#e8f1ff" font-size="19" font-weight="700">ArchReview, in your Actions runner</text>
+
+    <text x="370" y="112" fill="#ff5a36" font-size="17" font-weight="700">1</text>
+    <text x="394" y="112" fill="#e8f1ff" font-size="17" font-weight="700">Facts, by code</text>
+    <text x="394" y="136" fill="#9fb8d8" font-size="15">Breaking signature changes and old calls,</text>
+    <text x="394" y="158" fill="#9fb8d8" font-size="15">import cycles, layer rules, similar code</text>
+
+    <text x="370" y="208" fill="#ff5a36" font-size="17" font-weight="700">2</text>
+    <text x="394" y="208" fill="#e8f1ff" font-size="17" font-weight="700">AI review, with your key</text>
+    <text x="394" y="232" fill="#9fb8d8" font-size="15">Design problems only, each with a fix</text>
+
+    <text x="370" y="282" fill="#ff5a36" font-size="17" font-weight="700">3</text>
+    <text x="394" y="282" fill="#e8f1ff" font-size="17" font-weight="700">Checked, by code</text>
+    <text x="394" y="306" fill="#9fb8d8" font-size="15">Proven breaks are high, merge confidence,</text>
+    <text x="394" y="328" fill="#9fb8d8" font-size="15">one finding per root cause, no repeats,</text>
+    <text x="394" y="350" fill="#9fb8d8" font-size="15">only this PR's lines count</text>
+  </g>
+
+  <!-- outputs -->
+  <g>
+    <rect x="810" y="30" width="260" height="150" rx="8" fill="#12355f" stroke="#3c5f8a"/>
+    <text x="832" y="66" fill="#e8f1ff" font-size="19" font-weight="700">Summary comment</text>
+    <text x="832" y="98" fill="#9fb8d8" font-size="15">Merge confidence 0–10 and</text>
+    <text x="832" y="120" fill="#9fb8d8" font-size="15">why, findings with fixes,</text>
+    <text x="832" y="142" fill="#9fb8d8" font-size="15">rule breaks</text>
+
+    <rect x="810" y="210" width="260" height="170" rx="8" fill="#12355f" stroke="#3c5f8a"/>
+    <text x="832" y="246" fill="#e8f1ff" font-size="19" font-weight="700">Inline comments</text>
+    <text x="832" y="278" fill="#9fb8d8" font-size="15">On the line the problem is on.</text>
+    <text x="832" y="304" fill="#9fb8d8" font-size="15">"Looks addressed" when a</text>
+    <text x="832" y="326" fill="#9fb8d8" font-size="15">later push fixes it</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#9fb8d8" stroke-width="2" fill="none" marker-end="url(#a)">
+    <path d="M290 105 H340"/>
+    <path d="M290 295 H340"/>
+    <path d="M755 105 H805"/>
+    <path d="M755 295 H805"/>
+  </g>
+
+  <text x="550" y="424" fill="#9fb8d8" font-size="15" text-anchor="middle">No server of ours: your code goes only to your AI provider, with your key.</text>
+</svg>
