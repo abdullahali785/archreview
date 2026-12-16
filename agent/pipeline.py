@@ -54,12 +54,16 @@ def prepare(root, pr_files, index_dir=None, embed=None, strict=False):
 
 
 FOOTER = re.compile(r"^[0-9a-f]{40}$")
+LINK = '<a href="https://github.com/marketplace/actions/archreview">ArchReview</a>'
 
 
-def footer(head_sha, fingerprint=None):
+def footer(head_sha, fingerprint=None, link=None):
     """Last lines of the comment. The hidden marker (only after a complete review) lets the next
-    run skip the AI when nothing reviewable changed; post-review.js rewrites this block then."""
-    out = ["<!-- pr-review-agent:footer -->", f"<sub>Reviewed at <code>{head_sha[:7]}</code>.</sub>"]
+    run skip the AI when nothing reviewable changed; post-review.js rewrites this block then.
+    link: name ArchReview with a link (input footer-link, default on)."""
+    link = config.FOOTER_LINK if link is None else link
+    by = f" by {LINK}" if link else ""
+    out = ["<!-- pr-review-agent:footer -->", f"<sub>Reviewed{by} at <code>{head_sha[:7]}</code>.</sub>"]
     if fingerprint and FOOTER.match(head_sha):
         out.append(f"<!-- pr-review-agent:reviewed fp={fingerprint} sha={head_sha} -->")
     return "\n".join(out + ["<!-- /pr-review-agent:footer -->", ""])

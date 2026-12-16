@@ -8,6 +8,7 @@ allowed number) plus a short note for the summary comment. Never raises.
     REVIEW_LOW          folded | summary | off                default folded
     REVIEW_MAX_BATCHES  AI calls per review, 1-8              default 1
     REVIEW_HUGE_PR      changed symbols before the large-PR note, 1-1000   default 50
+    REVIEW_FOOTER_LINK  link to ArchReview in the comment's last line: true | false   default true
     SETUP_MAX_CALLS     AI calls for the setup run's hotspot review, 1-50  default 20
     SETUP_FULL_REVIEW   setup run also reviews every file: true | false   default false
     SETUP_MAX_COST      stop the full review if its estimate is above this many USD, 0.5-500  default 10
@@ -84,6 +85,7 @@ MODEL = _model("REVIEW_MODEL", models.DEFAULT)
 LOW_MODE = _choice("REVIEW_LOW", "folded", ("folded", "summary", "off"))
 MAX_BATCHES = _int("REVIEW_MAX_BATCHES", 1, 1, 8)
 HUGE_PR = _int("REVIEW_HUGE_PR", 50, 1, 1000)
+FOOTER_LINK = _bool("REVIEW_FOOTER_LINK", True)
 SETUP_MAX_CALLS = _int("SETUP_MAX_CALLS", 20, 1, 50)
 FULL_REVIEW = _bool("SETUP_FULL_REVIEW", False)
 MAX_COST = _float("SETUP_MAX_COST", 10.0, 0.5, 500.0)

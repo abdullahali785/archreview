@@ -38,6 +38,10 @@ inputs:
     description: "Changed symbols before the comment suggests splitting the PR"
     required: false
     default: "50"
+  footer-link:
+    description: "Name ArchReview, with a link, in the summary comment's last line (true/false)"
+    required: false
+    default: "true"
   trusted-authors:
     description: "Author associations reviewed automatically (comma-separated)"
     required: false
@@ -249,6 +253,7 @@ runs:
         REVIEW_LOW: ${{ inputs.low-findings }}
         REVIEW_MAX_BATCHES: ${{ inputs.max-calls }}
         REVIEW_HUGE_PR: ${{ inputs.huge-pr }}
+        REVIEW_FOOTER_LINK: ${{ inputs.footer-link }}
       run: python "$GITHUB_ACTION_PATH/agent/action.py"
 
     - name: Post or update comment

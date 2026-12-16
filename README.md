@@ -166,6 +166,7 @@ All optional, set under `with:` in the workflow file.
 | `max-calls` | `1` | AI calls per review (1–8). Raise it for big PRs |
 | `low-findings` | `folded` | Minor suggestions: `folded`, `summary` or `off` |
 | `trusted-authors` | `OWNER,MEMBER,COLLABORATOR` | Reviewed automatically. Anyone else needs the `ai-review` label |
+| `footer-link` | `true` | Link to ArchReview in the comment's last line |
 
 ## Architecture rules (optional)
 
@@ -186,12 +187,24 @@ forbidden:
 
 You pay Anthropic directly: about **$0.02 a review**. No subscription.
 
+## Tested
+
+Before every release, it reviews 19 test pull requests with known answers. [See the results](EVAL.md).
+
 ## Security
 
 The PR's code is never run, your key only reaches the AI step, and your code goes only to Anthropic. Details: [SECURITY.md](SECURITY.md).
 
+## Badge
+
+Using ArchReview? Show it in your README: [![Reviewed by ArchReview](https://img.shields.io/badge/reviewed%20by-ArchReview-0d2a4f)](https://github.com/marketplace/actions/archreview)
+
+```markdown
+[![Reviewed by ArchReview](https://img.shields.io/badge/reviewed%20by-ArchReview-0d2a4f)](https://github.com/marketplace/actions/archreview)
+```
+
 ## License
 
-[MIT](LICENSE). Found a problem? [Open an issue](https://github.com/abdullahali785/archreview/issues).
+[MIT](LICENSE). Found a problem? [Open an issue](https://github.com/abdullahali785/archreview/issues). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <sub>ArchReview is an independent project, not affiliated with GitHub or Anthropic.</sub>

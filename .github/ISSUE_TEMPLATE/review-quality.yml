@@ -1,0 +1,25 @@
+name: Review quality
+description: A false alarm, or a design problem it missed.
+labels: [review-quality]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind?
+      options:
+        - False alarm (it flagged something that's fine)
+        - Missed problem (it should have flagged something)
+        - Wrong severity
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to the pull request
+      description: If the repository is private, paste a small code example below instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did it say, and what should it have said?
+    validations:
+      required: true

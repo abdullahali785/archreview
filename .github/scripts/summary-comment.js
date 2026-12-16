@@ -6,6 +6,7 @@ const BOT = 'github-actions[bot]';
 const REVIEWED_RE = /<!-- pr-review-agent:reviewed fp=([0-9a-f]{16}) sha=([0-9a-f]{40}) -->/;
 const FOOTER_RE = /<!-- pr-review-agent:footer -->[\s\S]*?<!-- \/pr-review-agent:footer -->/;
 const SHA_RE = /^[0-9a-f]{40}$/;
+const LINK = '<a href="https://github.com/marketplace/actions/archreview">ArchReview</a>';
 
 async function findSummary(github, owner, repo, issue_number) {
   const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
@@ -23,8 +24,9 @@ function lastReview(body) {
 function skippedFooter(body, now) {
   const last = lastReview(body);
   if (!last || !FOOTER_RE.test(body) || !SHA_RE.test(now)) return null;
+  const by = body.match(FOOTER_RE)[0].includes(LINK) ? ` by ${LINK}` : '';  // keeps the footer-link choice
   const footer = ['<!-- pr-review-agent:footer -->',
-    `<sub>Reviewed at <code>${last.sha.slice(0, 7)}</code>. Checked <code>${now.slice(0, 7)}</code>: ` +
+    `<sub>Reviewed${by} at <code>${last.sha.slice(0, 7)}</code>. Checked <code>${now.slice(0, 7)}</code>: ` +
     'no reviewable change since, so it was not reviewed again.</sub>',
     `<!-- pr-review-agent:reviewed fp=${last.fingerprint} sha=${last.sha} -->`,
     '<!-- /pr-review-agent:footer -->'].join('\n');

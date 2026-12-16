@@ -1,0 +1,26 @@
+name: Bug
+description: The action failed, or the comment looks broken.
+labels: [bug]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link to the run or pull request
+      description: A link to the Actions run or the PR (if it's public).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: The error from the Actions log, if there is one. Remove anything private first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The tag in your workflow, e.g. v1 or v1.2.3.
