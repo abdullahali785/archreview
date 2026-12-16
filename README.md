@@ -185,7 +185,7 @@ forbidden:
 
 ## Cost
 
-You pay Anthropic directly: about **$0.02 a review**. No subscription.
+You pay your AI directly. No subscription.
 
 ## Tested
 
@@ -193,7 +193,7 @@ Before every release, it reviews 19 test pull requests with known answers. [See 
 
 ## Security
 
-The PR's code is never run, your key only reaches the AI step, and your code goes only to Anthropic. Details: [SECURITY.md](SECURITY.md).
+The PR's code is never run, your key only reaches the AI step, and your code goes only to your AI. Details: [SECURITY.md](SECURITY.md).
 
 ## Badge
 
@@ -207,4 +207,4 @@ Using ArchReview? Show it in your README: [![Reviewed by ArchReview](https://img
 
 [MIT](LICENSE). Found a problem? [Open an issue](https://github.com/abdullahali785/archreview/issues). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-<sub>ArchReview is an independent project, not affiliated with GitHub or Anthropic.</sub>
+<sub>ArchReview is an independent project, not affiliated with GitHub.</sub>
