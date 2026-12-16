@@ -196,3 +196,26 @@ table { border-collapse: collapse; width: 100%; }
   .plan .draw { stroke-dashoffset: 0; }
   .plan .red text { opacity: 1; }
 }
+
+/* ---------- blog ---------- */
+.post-list, .post { min-height: calc(100vh - 58px); }
+.post { padding: 110px 24px; }
+.post-list h1, .post h1 { margin-bottom: 18px; }
+.posts { list-style: none; padding: 0; margin: 0; }
+.posts:not(:has(li))::before { content: "First post coming soon."; color: var(--paper-dim); font-style: italic; }
+.posts li { padding: 22px 0; border-top: 1px solid var(--paper-line); }
+.posts time { display: block; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--paper-dim); }
+.posts a { font: 400 28px/1.2 var(--display); text-decoration: none; }
+.posts a:hover { color: var(--red); }
+.posts p { margin: 6px 0 0; color: var(--paper-dim); }
+.post .label a { text-decoration: none; }
+.post h2 { font-size: clamp(28px, 3.4vw, 38px); margin: 48px 0 14px; }
+.post p, .post li { color: var(--paper-ink); }
+.post a:not(.btn) { color: var(--paper-ink); text-decoration-color: var(--red); }
+.post pre { background: var(--blue); color: var(--ink); padding: 18px 20px; overflow-x: auto; }
+.post :not(pre) > code { background: rgba(13, 42, 79, .07); padding: .1em .35em; }
+.post figure { margin: 32px 0; }
+.post figure img { border: 1px solid var(--paper-line); box-shadow: 10px 10px 0 rgba(13, 42, 79, .08); }
+.post figcaption { margin-top: 10px; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--paper-dim); }
+.post-cta { margin-top: 48px; }
+.post .btn.primary { background: var(--blue); color: var(--ink); border-color: var(--blue); }
