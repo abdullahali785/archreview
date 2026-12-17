@@ -537,6 +537,34 @@ def enforce_breaking(findings, chosen, structure):
     return added
 
 
+def fold_caller_breaks(findings, chosen, structure):
+    """NEW (v1.3.1): one break is one row. An api-compatibility finding on a symbol that has no
+    break of its own but holds old-form calls of a proven break (Food-Delivery PR #1:
+    DispatchService calls eta_minutes without the new hour) is that same break: it's folded
+    into the broken symbol's row as "also: DispatchService". Decided by our call sites, not
+    the AI's text. Returns (findings, folded)."""
+    st_by = {(s["file"], s["symbol"]): s for s in (structure or {}).get("symbols", [])}
+    by_id = {c["id"]: c for c in chosen}
+    breaks = {c["id"]: [r for _, _, refs in breaking_changes(st_by.get((c["file"], c["symbol"]), {})) for r in refs]
+              for c in chosen}
+    hosts = {f["symbol_id"]: f for f in findings if f["category"] == "api-compatibility" and breaks.get(f["symbol_id"])}
+    out, folded = [], []
+    for f in findings:
+        c = by_id.get(f["symbol_id"])
+        host = None
+        if f["category"] == "api-compatibility" and c and not breaks.get(c["id"]):
+            host = next((hosts[b] for b in hosts if any(
+                r["file"] == c["file"] and c["lines"][0] <= r["line"] <= c["lines"][1] for r in breaks[b])), None)
+        if host is None:
+            out.append(f)
+            continue
+        if c["id"] not in host["related_ids"]:
+            host["related_ids"] = host["related_ids"] + [c["id"]]
+        folded.append(f)
+        print(f"[llm] folded {c['id']} api-compatibility into {host['symbol_id']}: it holds old-form calls of that break")
+    return out, folded
+
+
 def guideline_suffix(f):
     """NEW (M8): ' (breaks `AGENTS.md:12`)' from OUR copy of the file, never the AI's text."""
     g = f.get("guideline")
@@ -969,7 +997,9 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
         f["guideline"] = cite_guideline(q, guidelines or [])
         if q and not f["guideline"]:
             print(f"[llm] {f['symbol_id']} {f['category']}: guideline quote not found in the files; citation dropped")
-    findings, dropped = _cap_total([f for r in ok for f in r["findings"]], max_findings), [d for r in ok for d in r["dropped"]]
+    # NEW (v1.3.1): a caller's row about a proven break is that break: folded before the cap
+    raised, _ = fold_caller_breaks([f for r in ok for f in r["findings"]], chosen, structure)
+    findings, dropped = _cap_total(raised, max_findings), [d for r in ok for d in r["dropped"]]
     print(f"[llm] findings kept={len(findings)} dropped={len(dropped)}")
     for d in dropped:
         print(f"[llm] dropped {d}")
