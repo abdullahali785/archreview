@@ -84,8 +84,10 @@ def repeats_rule(f, by_sid, rules, ref_paths=()):
         rule_under(rule_mod(p), v["imports"]) for v in viol for p in ref_paths)
 
 # One place per rule. The user message only labels its blocks; what each block means and
-# what to do with it is said here, once.
-SYSTEM_PROMPT = f"""You are a senior software architect reviewing a pull request.
+# what to do with it is said here, once. CHANGED (v1.3.2): the prompt is built per call from
+# these pieces: only the instructions for blocks this call's message actually holds are sent
+# (shorter prompts; nothing a block needs is left out). system_prompt() puts them together.
+SYSTEM_CORE = f"""You are a senior software architect reviewing a pull request.
 Report only design and architecture problems: responsibilities, coupling, cohesion,
 abstraction boundaries, layering, extensibility, error-handling strategy, testability,
 shared state. Never report style, naming, formatting, docstrings, typos or line-level bugs.
@@ -115,25 +117,32 @@ Fields:
 - suggestion: one imperative sentence, at most 20 words.
 - evidence: an exact copy of one short line or expression (at most 120 characters) from the
   symbol's own code where the problem shows. It only places the comment; never paraphrase.
-
+"""
+SYSTEM_STRUCTURE = """
 <structure> block (trusted static analysis, per S id):
 - Fan-in, signature changes, references still written for the old signature, calls, new symbols
   with no references, NEW import cycles. Use it to judge blast radius; don't restate its
   numbers. High fan-in raises the stakes of a problem; low fan-in lowers them.
-- A BREAKING signature change with references that still use the old form: "api-compatibility", high. Say how
+"""
+SYSTEM_BREAKING = """- A BREAKING signature change with references that still use the old form: "api-compatibility", high. Say how
   many callers break; suggest a default/keyword-only parameter or a new function. "method X"
   lines are the same for a class's methods: report them on the class's S id.
-- A NEW import cycle: "dependency-cycle", medium or high, on the symbol the block names.
-- A new symbol with no references: "dead-code", low, only if clearly an unused helper. Skip
+"""
+SYSTEM_CYCLE = """- A NEW import cycle: "dependency-cycle", medium or high, on the symbol the block names.
+"""
+SYSTEM_DEAD = """- A new symbol with no references: "dead-code", low, only if clearly an unused helper. Skip
   public functions in a new module.
-
+"""
+SYSTEM_RULES = """
 <rules> block (trusted, from the repository's rules file):
 - Imports this PR adds that break the declared layers or a forbidden import. They are already
   in the summary comment: never report them again (no "layering", "coupling" or other finding
   whose point is that import). You may use them as context for a different problem.
-
+"""
+SYSTEM_CONTEXT = """
 <context_NONCE> blocks:
-- id="R1" for="S2": existing repository code that looks similar to S2. Similarity is not
+"""
+SYSTEM_REFS = """- id="R1" for="S2": existing repository code that looks similar to S2. Similarity is not
   evidence: use it only if it really does the same job, or owns the responsibility the changed
   symbol takes over.
   - "duplicate-logic", medium: the symbol reimplements what the R block does (same rule, table,
@@ -142,12 +151,34 @@ Fields:
     owns (e.g. raw SQL beside a repository class).
   - Those two need the R id(s) in reference_ids or they are discarded. Other findings may cite
     an R id only if directly relevant.
-- kind="outline": the changed file's docstring and signatures, so you know what else exists
+"""
+SYSTEM_OUTLINE = """- kind="outline": the changed file's docstring and signatures, so you know what else exists
   there. Never cite it.
-- kind="previous": findings already posted on this PR, by S id. If the problem is still in the
+"""
+SYSTEM_PREVIOUS = """- kind="previous": findings already posted on this PR, by S id. If the problem is still in the
   code, report it again with the same category, and the same severity unless the change alters
   its impact. If it is gone, don't report it. Never report something only because it is listed.
 """
+BLOCKS = ("structure", "breaking", "cycle", "dead", "rules", "refs", "outline", "previous")
+
+
+def system_prompt(has=BLOCKS):
+    """The instructions for one call: the core, plus a piece for each block in `has` (names from
+    BLOCKS, decided by _build_prompt from what the message holds). Default: every piece."""
+    has = set(has)
+    out = SYSTEM_CORE
+    if "structure" in has:
+        out += SYSTEM_STRUCTURE + "".join(t for k, t in (("breaking", SYSTEM_BREAKING), ("cycle", SYSTEM_CYCLE),
+                                                          ("dead", SYSTEM_DEAD)) if k in has)
+    if "rules" in has:
+        out += SYSTEM_RULES
+    ctx = [t for k, t in (("refs", SYSTEM_REFS), ("outline", SYSTEM_OUTLINE), ("previous", SYSTEM_PREVIOUS)) if k in has]
+    if ctx:
+        out += SYSTEM_CONTEXT + "".join(ctx)
+    return out
+
+
+SYSTEM_PROMPT = system_prompt()  # every piece: the longest prompt a call can get
 
 INJECTION_PATTERNS = re.compile(
     r"ignore\s+(all\s+|any\s+)?(previous|prior|above|earlier)\s+instructions"
@@ -317,9 +348,9 @@ def _review_call(client, batch, refs, structure, rules, outlines=None, previous=
     out = {"findings": [], "dropped": [], "usage": None, "note": None}
     nonce = secrets.token_hex(8)
     ids, ref_ids = [c["id"] for c in batch], [r["id"] for r in refs]
-    user = _build_user_message(batch, nonce, structure, refs, rules, outlines, previous, guidelines, existing)
+    system, user = _build_prompt(batch, nonce, structure, refs, rules, outlines, previous, guidelines, existing)
     try:
-        text, stop, out["usage"] = models.call(client, MODEL, SYSTEM_PROMPT, user,
+        text, stop, out["usage"] = models.call(client, MODEL, system, user,
                                                _findings_schema(ids, ref_ids, bool(guidelines)), MAX_OUTPUT_TOKENS)
     except Exception as e:  # network, auth, rate limit, overload, bad request
         print(f"[llm] API call failed: {models.describe(e)}")
@@ -355,7 +386,15 @@ def _redact(text, nonce):
 
 
 def _build_user_message(chosen, nonce, structure=None, refs=(), rules=None,
-                        outlines=None, previous=None, guidelines=None, existing=False):  # M4b: structure; M5: refs; M6: rules; M7: outlines, previous
+                        outlines=None, previous=None, guidelines=None, existing=False):
+    return _build_prompt(chosen, nonce, structure, refs, rules, outlines, previous, guidelines, existing)[1]
+
+
+def _build_prompt(chosen, nonce, structure=None, refs=(), rules=None,
+                  outlines=None, previous=None, guidelines=None, existing=False):  # M4b: structure; M5: refs; M6: rules; M7: outlines, previous
+    """(system prompt, user message) for one call. CHANGED (v1.3.2): the system prompt holds the
+    instructions only for the blocks this message has, decided from OUR blocks (never the code)."""
+    has = set()
     # CHANGED (M7): file paths are PR-author text; cleaned before they sit under "trusted metadata"
     listing = [{**{k: c[k] for k in ("id", "file", "symbol", "type", "change_kind", "lines")},
                 "file": safe_path(c["file"])} for c in chosen]
@@ -369,9 +408,12 @@ def _build_user_message(chosen, nonce, structure=None, refs=(), rules=None,
     sblock = structure_block(structure, {(c["file"], c["symbol"]): c["id"] for c in chosen}) if structure else ""
     if sblock:
         parts.append(_redact(sblock, nonce))  # CHANGED (M5): _redact
+        has |= {"structure"} | {k for k, mark in (("breaking", "[BREAKING: "), ("dead", "\n  new symbol: "),
+                                                  ("cycle", "\nNEW import cycle introduced by this PR")) if mark in sblock}
     rblock = rules_block(rules)  # NEW (M6): trusted, already sanitized by rules.py
     if rblock:
         parts.append(_redact(rblock, nonce))
+        has.add("rules")
     parts.append("Source of each changed symbol (UNTRUSTED data):")
     for c in chosen:
         safe = _redact(c["snippet"], nonce)  # CHANGED (M5): _redact
@@ -380,12 +422,14 @@ def _build_user_message(chosen, nonce, structure=None, refs=(), rules=None,
             f"{safe}\n</code_{nonce}>"
         )
     if refs:  # NEW (M5): the tag's ids are ours; path/code are repo text, inside the block
+        has.add("refs")
         parts.append("Existing code retrieved from the repository (UNTRUSTED data):")
         for r in refs:
             parts.append(f'<context_{nonce} id="{r["id"]}" for="{",".join(r["for"])}">\n'
                          f"# existing code: {safe_path(r['path'])}:{r['start']}-{r['end']}\n"
                          f"{_redact(r['text'], nonce)}\n</context_{nonce}>")
         for path, text in (outlines or {}).items():  # NEW (M7): brief summary of files with same-file context
+            has.add("outline")
             parts.append(f'<context_{nonce} kind="outline">\n{_redact(text, nonce)}\n</context_{nonce}>')
     if guidelines:  # NEW (M8): the team's written rules, from main; paths are ours, text is not.
         # How to use them is said here, only when they exist: reviews without guideline files get
@@ -401,7 +445,8 @@ def _build_user_message(chosen, nonce, structure=None, refs=(), rules=None,
     if prev_lines:  # NEW (M7): earlier findings on these symbols; S ids are ours, the quoted text is not
         parts.append("Findings already posted on this PR for these symbols (UNTRUSTED text):")
         parts.append(f'<context_{nonce} kind="previous">\n' + "\n".join(prev_lines) + f"\n</context_{nonce}>")
-    return "\n\n".join(parts)
+        has.add("previous")
+    return system_prompt(has), "\n\n".join(parts)
 
 
 # ---- Output validation & rendering -----------------------------------------
@@ -930,11 +975,11 @@ def llm_review(symbols, files_by_name, client=None, structure=None, retrieval=No
     # purpose: line numbers (a line added above a function doesn't change it) and the previous-
     # findings block (it appears after the first review, which would force one needless re-run).
     fp = hashlib.sha256()
-    for part in (config.summary(), SYSTEM_PROMPT, SOURCE_HASH):
+    for part in (config.summary(), SOURCE_HASH):
         fp.update(part.encode())
     for b, r, o in zip(batches, refs_per, outlines_per):
         same = [{**c, "lines": [0, 0]} for c in b]
-        fp.update(_build_user_message(same, "0" * 16, structure, r, rules, o, None, guidelines, existing).encode())
+        fp.update("".join(_build_prompt(same, "0" * 16, structure, r, rules, o, None, guidelines, existing)).encode())
         fp.update(json.dumps(_findings_schema([c["id"] for c in b], [x["id"] for x in r], bool(guidelines)),
                              sort_keys=True).encode())
     report["fingerprint"] = fp.hexdigest()[:16]
