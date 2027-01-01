@@ -110,7 +110,7 @@ def run(root, index_dir=None, client=None, embed=None):
         if not s:
             continue
         line = evidence_line(s, f.get("evidence"), by_name, set(range(s["lines"][0], s["lines"][1] + 1)))
-        findings.append({**{k: f[k] for k in ("file", "symbol", "category", "severity", "message", "suggestion")},
+        findings.append({**{k: f[k] for k in ("file", "symbol", "category", "severity", "message", "fix")},
                          "references": f.get("references", []), "guideline": f.get("guideline"),
                          "line": line or s["lines"][0],
                          "fan_in": st_by.get((f["file"], f["symbol"]), {}).get("fan_in", 0),
@@ -155,7 +155,7 @@ def _ref(x):
 
 
 # ---------------------------------------------------------------- rendering
-ICON = {"high": "🔴", "medium": "🟠", "low": "⚪"}
+ICON = {"critical": "🔴", "warning": "🟠", "note": "⚪"}
 
 
 def _where(f):
@@ -163,7 +163,7 @@ def _where(f):
 
 
 def _row(f):
-    return f"| {ICON[f['severity']]} | {_where(f)} | **{f['category']}**: {_md_safe(f['message'])} | {_md_safe(f['suggestion'])} |"
+    return f"| {ICON[f['severity']]} | {_where(f)} | **{f['category']}**: {_md_safe(f['message'])} | {_md_safe(f['fix'])} |"
 
 
 def _coverage(r):
@@ -184,7 +184,7 @@ def render_summary(r, commit, artifact):
     else:
         out += ["No design findings in the reviewed code.", ""]
     n = {s: sum(f["severity"] == s for f in r["findings"]) for s in SEVERITIES}
-    out += [f"**All findings:** {n['high']} high · {n['medium']} medium · {n['low']} low · "
+    out += [f"**All findings:** {n['critical']} critical · {n['warning']} warning · {n['note']} note · "
             f"**rule breaks:** {len(r['violations'])} · **import cycles:** {len(r['cycles'])}", "",
             f"Full report: download the `{artifact}` artifact from this run."]
     return "\n".join(out) + "\n"
@@ -214,7 +214,7 @@ def render_md(r, commit):
         refs = f" (see {', '.join(_ref(x) for x in f['references'])})" if f["references"] else ""
         refs += f" (breaks `{safe_path(f['guideline']['path'])}:{f['guideline']['line']}`)" if f.get("guideline") else ""
         out.append(f"- {ICON[f['severity']]} **{f['category']}** · {f['severity']} · `{safe_label(f['symbol'])}` "
-                   f"line {f['line']}: {_md_safe(f['message'])}{refs} **Fix:** {_md_safe(f['suggestion'])}")
+                   f"line {f['line']}: {_md_safe(f['message'])}{refs} **Fix:** {_md_safe(f['fix'])}")
     if r["limits"]:
         out += ["", "<sub>Partial: " + "; ".join(safe_label(x) for x in r["limits"]) + "</sub>"]
     return "\n".join(out) + "\n"

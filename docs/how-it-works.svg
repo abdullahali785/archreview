@@ -39,7 +39,7 @@
 
     <text x="370" y="282" fill="#ff5a36" font-size="17" font-weight="700">3</text>
     <text x="394" y="282" fill="#e8f1ff" font-size="17" font-weight="700">Checked, by code</text>
-    <text x="394" y="306" fill="#9fb8d8" font-size="15">Proven breaks are high, merge confidence,</text>
+    <text x="394" y="306" fill="#9fb8d8" font-size="15">Proven breaks are critical, merge confidence,</text>
     <text x="394" y="328" fill="#9fb8d8" font-size="15">one finding per root cause, no repeats,</text>
     <text x="394" y="350" fill="#9fb8d8" font-size="15">only this PR's lines count</text>
   </g>

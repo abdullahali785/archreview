@@ -6,8 +6,8 @@ Design only: no tests or CI are run.
 """
 from structure import safe_label, breaking_changes
 
-HIGH, HIGH_CAP = 3, 6
-MEDIUM, MEDIUM_CAP = 1, 3
+CRITICAL, CRITICAL_CAP = 3, 6
+WARNING, WARNING_CAP = 1, 3
 RULE, RULE_CAP = 2, 4
 MISSED_BREAKING, MISSED_BREAKING_CAP = 3, 6
 MISSED_CYCLE = 2
@@ -34,11 +34,11 @@ def score(ctx, report, huge_pr):
 
     # M8.5: findings on lines this PR didn't change are listed, not counted
     design = [f for f in findings if f["category"] != "suspicious-instruction" and f.get("shown") != "pre-existing"]
-    highs = [f for f in design if f["severity"] == "high"]
-    meds = [f for f in design if f["severity"] == "medium"]
+    criticals = [f for f in design if f["severity"] == "critical"]
+    warns = [f for f in design if f["severity"] == "warning"]
     names = lambda fs: ", ".join(f"`{safe_label(f['symbol'])}` {f['category']}" for f in fs[:3]) + (" …" if len(fs) > 3 else "")
-    add(_capped(len(highs), HIGH, HIGH_CAP), f"{len(highs)} high finding(s): {names(highs)}")
-    add(_capped(len(meds), MEDIUM, MEDIUM_CAP), f"{len(meds)} medium finding(s): {names(meds)}")
+    add(_capped(len(criticals), CRITICAL, CRITICAL_CAP), f"{len(criticals)} critical finding(s): {names(criticals)}")
+    add(_capped(len(warns), WARNING, WARNING_CAP), f"{len(warns)} warning finding(s): {names(warns)}")
 
     rules = ctx.get("rules") or {}
     viol = rules.get("violations", []) if rules.get("status") == "ok" else []

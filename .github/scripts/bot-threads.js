@@ -7,7 +7,9 @@ const MARK_RE = /pr-review-agent:fp=([0-9a-f]{12})(?: sym=([0-9a-f]{12}) code=([
 const STATUS_RE = /pr-review-agent:status=(addressed|raised|resolved)/g; // 'resolved': PR #7 wording
 const BOTS = new Set(['github-actions[bot]', 'github-actions']); // REST vs GraphQL login
 // First line of a bot comment, as llm_review.inline_comments renders it.
-const HEADER_RE = /^\S+ \*\*([a-z-]+)\*\* · (high|medium|low) · `/;
+// high/medium/low: names before Dec 22, still on older threads (read as the new names).
+const HEADER_RE = /^\S+ \*\*([a-z-]+)\*\* · (critical|warning|note|high|medium|low) · `/;
+const OLD_SEVERITY = { high: 'critical', medium: 'warning', low: 'note' };
 const MAX_PREVIOUS = 50;
 const MAX_MESSAGE = 300;
 
@@ -53,7 +55,7 @@ function previousFindings(threads) {
     const parts = t.firstBody.split('\n\n');
     const h = (parts[0] || '').match(HEADER_RE);
     if (!h) continue;
-    out.push({ path: t.path, fp: t.fp, sym: t.sym, code: t.code, category: h[1], severity: h[2],
+    out.push({ path: t.path, fp: t.fp, sym: t.sym, code: t.code, category: h[1], severity: OLD_SEVERITY[h[2]] || h[2],
                message: (parts[1] || '').replace(/\s+/g, ' ').trim().slice(0, MAX_MESSAGE) });
     if (out.length >= MAX_PREVIOUS) break;
   }

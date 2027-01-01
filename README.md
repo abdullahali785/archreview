@@ -164,7 +164,7 @@ All optional, set under `with:` in the workflow file.
 |---|---|---|
 | `model` | `claude-sonnet-5-5` | AI model |
 | `max-calls` | `1` | AI calls per review (1–8). Raise it for big PRs |
-| `low-findings` | `folded` | Minor suggestions: `folded`, `summary` or `off` |
+| `note-findings` | `folded` | Where note findings show: `folded`, `summary` or `off` (the old name `low-findings` still works) |
 | `trusted-authors` | `OWNER,MEMBER,COLLABORATOR` | Reviewed automatically. Anyone else needs the `ai-review` label |
 | `footer-link` | `true` | Link to ArchReview in the comment's last line |
 

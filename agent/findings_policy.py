@@ -1,17 +1,17 @@
 """Comment policy: fewer, higher-value comments. Deterministic, model-independent.
 
-1. Low-severity findings never get inline threads. REVIEW_LOW decides where they show:
-   folded (default): only when there are no medium/high findings, in a collapsed
+1. Note findings never get inline threads. REVIEW_NOTES decides where they show:
+   folded (default): only when there are no warning/critical findings, in a collapsed
    "Minor notes" section; summary: in the main table; off: never. They are always logged.
-2. Same-root-cause merge as a backstop to the prompt: low findings with the same
+2. Same-root-cause merge as a backstop to the prompt: note findings with the same
    category in the same file collapse into one, the others become related symbols.
-3. At most MAX_LOW low findings are shown.
+3. At most MAX_NOTES note findings are shown.
 """
 import re
 
-SEV_RANK = {"high": 0, "medium": 1, "low": 2}
-MAX_LOW = 2
-from config import LOW_MODE  # M8: settings live in config.py (one place)
+SEV_RANK = {"critical": 0, "warning": 1, "note": 2}
+MAX_NOTES = 2
+from config import NOTE_MODE  # M8: settings live in config.py (one place)
 
 # The prompt's wording of these rules lives in llm_review.SYSTEM_PROMPT (one place).
 
@@ -26,9 +26,9 @@ def _safe_ident(s):
 
 def apply(findings, id_to_symbol):
     """findings: validated list of dicts with symbol_id, severity, category, message,
-    suggestion, optional related_ids. id_to_symbol: {"S1": {"file":..., "symbol":...}}.
-    Returns (inline, summary, minor, hidden): inline threads; the main table; low findings
-    shown folded; low findings only logged. Each finding gains "related" (names)."""
+    fix, optional related_ids. id_to_symbol: {"S1": {"file":..., "symbol":...}}.
+    Returns (inline, summary, minor, hidden): inline threads; the main table; note findings
+    shown folded; note findings only logged. Each finding gains "related" (names)."""
     out = []
     for f in findings:
         f = dict(f)
@@ -37,10 +37,10 @@ def apply(findings, id_to_symbol):
         f["related_ids"] = list(dict.fromkeys(rel))
         out.append(f)
 
-    # backstop merge for low findings: same (category, file) -> one finding
+    # backstop merge for note findings: same (category, file) -> one finding
     merged, seen = [], {}
     for f in sorted(out, key=lambda x: SEV_RANK.get(x["severity"], 3)):
-        if f["severity"] == "low" and f["category"] != "suspicious-instruction":
+        if f["severity"] == "note" and f["category"] != "suspicious-instruction":
             key = (f["category"], id_to_symbol.get(f["symbol_id"], {}).get("file"))
             if key in seen:
                 host = seen[key]
@@ -51,21 +51,21 @@ def apply(findings, id_to_symbol):
             seen[key] = f
         merged.append(f)
 
-    # a symbol already covered as "related" of a kept low finding shouldn't host another low one
-    lows = [f for f in merged if f["severity"] == "low" and f["category"] != "suspicious-instruction"]
-    rest = [f for f in merged if f not in lows]
+    # a symbol already covered as "related" of a kept note finding shouldn't host another
+    notes = [f for f in merged if f["severity"] == "note" and f["category"] != "suspicious-instruction"]
+    rest = [f for f in merged if f not in notes]
 
-    for f in rest + lows:
+    for f in rest + notes:
         f["related"] = [_safe_ident(id_to_symbol[r]["symbol"]) for r in f["related_ids"]]
 
-    # CHANGED (M7): lows are never thrown away silently; where they show depends on LOW_MODE.
-    # The eval (Nov 17) found every low to be noise, all of them in PRs with nothing else to say.
+    # CHANGED (M7): notes are never thrown away silently; where they show depends on NOTE_MODE.
+    # The eval (Nov 17) found every note to be noise, all of them in PRs with nothing else to say.
     shown, minor = [], []
-    if LOW_MODE == "summary":
-        shown = lows[:MAX_LOW]                      # old behaviour: in the main table
-    elif LOW_MODE == "folded" and not rest:
-        minor = lows[:MAX_LOW]                      # nothing serious: folded "minor notes"
-    hidden = [f for f in lows if f not in shown and f not in minor]
+    if NOTE_MODE == "summary":
+        shown = notes[:MAX_NOTES]                      # old behaviour: in the main table
+    elif NOTE_MODE == "folded" and not rest:
+        minor = notes[:MAX_NOTES]                      # nothing serious: folded "minor notes"
+    hidden = [f for f in notes if f not in shown and f not in minor]
 
     inline = [f for f in rest if f["category"] != "suspicious-instruction"]
     summary = rest + shown

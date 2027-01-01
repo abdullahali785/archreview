@@ -5,7 +5,8 @@ is checked. Unset or empty -> the default, silently. Invalid -> the default (or 
 allowed number) plus a short note for the summary comment. Never raises.
 
     REVIEW_MODEL        AI model id                           default models.DEFAULT
-    REVIEW_LOW          folded | summary | off                default folded
+    REVIEW_NOTES  folded | summary | off                default folded
+                        (REVIEW_LOW, its name before Dec 22, still works)
     REVIEW_MAX_BATCHES  AI calls per review, 1-8              default 1
     REVIEW_HUGE_PR      changed symbols before the large-PR note, 1-1000   default 50
     REVIEW_FOOTER_LINK  link to ArchReview in the comment's last line: true | false   default true
@@ -82,7 +83,8 @@ def _model(name, default):
 
 
 MODEL = _model("REVIEW_MODEL", models.DEFAULT)
-LOW_MODE = _choice("REVIEW_LOW", "folded", ("folded", "summary", "off"))
+NOTE_MODE = _choice("REVIEW_NOTES" if _raw("REVIEW_NOTES") or not _raw("REVIEW_LOW") else "REVIEW_LOW",
+                          "folded", ("folded", "summary", "off"))
 MAX_BATCHES = _int("REVIEW_MAX_BATCHES", 1, 1, 8)
 HUGE_PR = _int("REVIEW_HUGE_PR", 50, 1, 1000)
 FOOTER_LINK = _bool("REVIEW_FOOTER_LINK", True)
@@ -93,4 +95,4 @@ MAX_COST = _float("SETUP_MAX_COST", 10.0, 0.5, 500.0)
 
 def summary():
     """One log line: what this run uses."""
-    return f"[config] model={MODEL} low={LOW_MODE} max_batches={MAX_BATCHES} huge_pr={HUGE_PR}"
+    return f"[config] model={MODEL} note_findings={NOTE_MODE} max_batches={MAX_BATCHES} huge_pr={HUGE_PR}"

@@ -168,8 +168,8 @@ module.exports = async ({ github, context, core }) => {
         body = body.replace(MARK_RE, `${MARKER}${t.fp} sym=${t.sym} code=${now}`);
         what.push('marker');
       }
-      // M8.5: same finding, new severity (Food-Delivery PR #1: the summary said high, the
-      // thread still said medium). Only the header line changes; message and marker stay.
+      // M8.5: same finding, new severity (Food-Delivery PR #1: the summary said critical, the
+      // thread still said warning). Only the header line changes; message and marker stay.
       const oldH = body.match(HEADER_RE);
       const w = byFp.get(t.fp);
       const newH = w && w.body.match(HEADER_RE);

@@ -26,10 +26,14 @@ inputs:
     description: "AI model id"
     required: false
     default: claude-sonnet-5-5
-  low-findings:
-    description: "Where low-severity findings show: folded, summary or off"
+  note-findings:
+    description: "Where note findings show: folded, summary or off"
     required: false
     default: folded
+  low-findings:
+    description: "Old name of note-findings (before v1.3.3); still works"
+    required: false
+    deprecationMessage: "low-findings is now note-findings; the old name still works."
   max-calls:
     description: "AI calls per review, 1-8 (more covers bigger PRs, costs more)"
     required: false
@@ -250,7 +254,7 @@ runs:
         INDEX_DIR: .architecture-review-index
         FASTEMBED_CACHE_PATH: .fastembed-cache
         REVIEW_MODEL: ${{ inputs.model }}
-        REVIEW_LOW: ${{ inputs.low-findings }}
+        REVIEW_NOTES: ${{ inputs.low-findings || inputs.note-findings }}
         REVIEW_MAX_BATCHES: ${{ inputs.max-calls }}
         REVIEW_HUGE_PR: ${{ inputs.huge-pr }}
         REVIEW_FOOTER_LINK: ${{ inputs.footer-link }}

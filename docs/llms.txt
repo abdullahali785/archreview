@@ -4,7 +4,7 @@
 
 What it posts on each pull request:
 - A merge confidence score (0–10), computed by code from the review's facts, with every lost point explained.
-- A short findings table (one row per root cause, with a fix) and inline comments on the line the problem is on.
+- A short findings table (one row per root cause, rated critical, warning or note, with a fix) and inline comments on the line the problem is on.
 - Only the PR's own problems count; older problems go in a collapsed "Already on main" section.
 - Architecture rules declared in `.architecture-review.yml` (layers, forbidden imports) are checked by code, not AI. Team rules in AGENTS.md, CLAUDE.md, ARCHITECTURE.md and similar files are cited when broken.
 

@@ -104,7 +104,7 @@
         <figcaption class="label">One of those findings, inline</figcaption>
       </figure>
     </div>
-    <p class="caveat">From <a href="https://github.com/abdullahali785/Food-Delivery/pull/1">pull request #1</a> on Food-Delivery, a public demo repository with planted design problems. Open it to see the live review.</p>
+    <p class="caveat">From <a href="https://github.com/abdullahali785/Food-Delivery/pull/1">pull request #1</a> on Food-Delivery, a public demo repository with planted design problems. Open it to see the live review. These screenshots are from before v1.3.3: high, medium and low are now called critical, warning and note.</p>
   </div>
 </section>
 
@@ -117,7 +117,7 @@
       <article><span class="num">A1</span><h3>Duplicated logic</h3><p>New code that re-implements something your codebase already has. It searches your whole default branch for similar code and cites it.</p></article>
       <article><span class="num">A2</span><h3>Bypassed abstractions</h3><p>A handler that talks to the database directly when a repository class exists for exactly that.</p></article>
       <article><span class="num">A3</span><h3>Layering breaks</h3><p>Imports that go the wrong way between layers, checked against rules you declare. Enforced by code, not by the AI.</p></article>
-      <article><span class="num">A4</span><h3>Import cycles</h3><p>New circular imports between modules, found by parsing, named module by module.</p></article>
+      <article><span class="num">A4</span><h3>Import cycles</h3><p>New circular imports between modules, named module by module. Found by our code, not left to the AI to notice.</p></article>
       <article><span class="num">A5</span><h3>Breaking API changes</h3><p>A changed function signature whose callers weren't updated, with the callers listed.</p></article>
       <article><span class="num">A6</span><h3>Hidden shared state</h3><p>Module-level caches and globals that make code order-dependent and hard to test.</p></article>
     </div>
@@ -137,7 +137,7 @@
       <li><strong>Your rules, checked by code.</strong> Layers and forbidden imports in <code>.architecture-review.yml</code>, plus the rules already in your <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>ARCHITECTURE.md</code>, cited by line.</li>
       <li><strong>Quiet by design.</strong> One root cause, one row. At most one inline comment per function. Pushes that change nothing reviewable aren't reviewed again.</li>
       <li><strong>Runs where your code already is.</strong> Your GitHub Actions, your AI key. No account, no server of ours.</li>
-      <li><strong>Measured.</strong> Tested on 19 pull-request scenarios before every release: it found 42 of 42 expected problems (<a href="https://github.com/abdullahali785/archreview/blob/main/EVAL.md">see the results</a>).</li>
+      <li><strong>Measured.</strong> Tested on 19 pull-request scenarios before every release: in the latest run it found 42 of 42 expected problems, with 7 extra findings in 57 reviews (<a href="https://github.com/abdullahali785/archreview/blob/main/EVAL.md">see the results</a>).</li>
     </ol>
   </div>
 </section>
@@ -218,7 +218,7 @@ forbidden:
     <details><summary>Does it find bugs?</summary><p>Not line-level bugs, style or missing tests. It looks at design: how the change fits the code that's already there. Use it next to your linter and tests, not instead of them.</p></details>
     <details><summary>Which languages?</summary><p>Python for now. More languages are planned.</p></details>
     <details><summary>Which AI model does it use?</summary><p>Anthropic's Claude, with your own API key. The model is a setting (<code>model:</code>), default <code>claude-sonnet-5-5</code>.</p></details>
-    <details><summary>Will it flood my pull requests with comments?</summary><p>No. One root cause is one row, there's at most one inline comment per function, low-priority notes stay folded, and problems that were already on main are kept out of the way.</p></details>
+    <details><summary>Will it flood my pull requests with comments?</summary><p>No. One root cause is one row, there's at most one inline comment per function, findings are rated critical, warning or note, and notes stay folded or hidden. Problems that were already on main are kept out of the way.</p></details>
     <details><summary>Can outside contributors trigger it?</summary><p>Only owners, members and collaborators are reviewed automatically. Anyone else needs a maintainer to add the <code>ai-review</code> label. Pull requests from forks are reviewed by the optional <code>archreview-forks.yml</code>, from your default branch: the fork's code never runs and never sees your key.</p></details>
     <details><summary>Does it work on public repositories?</summary><p>Yes, with the same file. It doesn't use <code>pull_request_target</code>, which GitHub now blocks on public repositories by default, so there's no extra setting to change.</p></details>
     <details><summary>How big a repository can it handle?</summary><p>Up to 3,000 Python files. Very large repositories build their first index over a few runs.</p></details>
