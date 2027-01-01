@@ -96,15 +96,15 @@
 
     <div class="review-grid">
       <figure class="shot">
-        <a href="review-summary.png" title="Open full size"><img src="review-summary.png" alt="The summary comment: merge confidence 1/10 and why (two high findings, one medium, one broken architecture rule), then the findings table: two breaking changes, eta_minutes and PricingService.quote, with the callers that still use the old form, and a new import cycle, each with its fix" loading="lazy" width="1632" height="1631"></a>
+        <a href="review-summary.png" title="Open full size"><img src="review-summary.png" alt="The summary comment: merge confidence 0/10, two critical findings and two warnings, then the findings table: two breaking changes, eta_minutes and PricingService.quote, with the callers that still use the old form, refund logic in the wrong place, and a new import cycle, each with its fix" loading="lazy" width="1370" height="1198"></a>
         <figcaption class="label">The summary comment</figcaption>
       </figure>
       <figure class="shot">
-        <a href="review-inline.png" title="Open full size"><img src="review-inline.png" alt="The PricingService finding as an inline comment on the changed quote() line: the new required region parameter breaks two callers, with the fix" loading="lazy" width="1640" height="1057"></a>
+        <a href="review-inline.png" title="Open full size"><img src="review-inline.png" alt="The PricingService finding as an inline comment on the changed quote() line: the new required region parameter breaks two callers, with the fix" loading="lazy" width="1552" height="644"></a>
         <figcaption class="label">One of those findings, inline</figcaption>
       </figure>
     </div>
-    <p class="caveat">From <a href="https://github.com/abdullahali785/Food-Delivery/pull/1">pull request #1</a> on Food-Delivery, a public demo repository with planted design problems. Open it to see the live review. These screenshots are from before v1.3.3: high, medium and low are now called critical, warning and note.</p>
+    <p class="caveat">From <a href="https://github.com/abdullahali785/Food-Delivery/pull/1">pull request #1</a> on Food-Delivery, a public demo repository with planted design problems. Open it to see the live review.</p>
   </div>
 </section>
 
@@ -151,7 +151,7 @@
       This one reviewed 55 functions and classes in 43 files for about $0.15.</p>
     <figure class="shot">
       <a href="baseline.png" title="Open full size"><img src="baseline.png" alt="Architecture baseline run summary: the top 5 design problems with where, problem and fix, then all findings (1 high, 7 medium, 2 low) and 2 rule breaks" loading="lazy" width="2362" height="1202"></a>
-      <figcaption class="label">Fig. 2 · Baseline run summary on the public demo repository</figcaption>
+      <figcaption class="label">Fig. 2 · Baseline run summary on the public demo repository, from before v1.3.3 (high, medium and low are now critical, warning and note)</figcaption>
     </figure>
   </div>
 </section>

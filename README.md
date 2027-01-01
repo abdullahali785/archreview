@@ -26,7 +26,7 @@ breaks are worked out **by code**; the AI explains the rest. The merge confidenc
 computed by code. About **$0.02 a review**, and **the PR's code never runs**.
 
 <p align="center">
-  <a href="https://github.com/abdullahali785/Food-Delivery/pull/1"><img src="docs/readme-summary.png" width="720" alt="ArchReview's summary comment on a pull request: merge confidence 1/10 and why, then two high breaking changes (eta_minutes and PricingService.quote, with the callers that still use the old form) and a new import cycle, each with its fix"></a>
+  <a href="https://github.com/abdullahali785/Food-Delivery/pull/1"><img src="docs/readme-summary.png" width="720" alt="ArchReview's summary comment on a pull request: merge confidence 0/10, then two critical breaking changes (eta_minutes and PricingService.quote, with the callers that still use the old form), refund logic in the wrong place and a new import cycle, each with its fix"></a>
   <br><sub>A real review on the public demo repository <a href="https://github.com/abdullahali785/Food-Delivery/pull/1">Food-Delivery, PR #1</a>.</sub>
 </p>
 
