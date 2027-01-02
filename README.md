@@ -19,11 +19,11 @@
   <a href="SECURITY.md">Security</a>
 </p>
 
-ArchReview reads each pull request and comments only on **design** problems: a change that
+ArchReview reads each pull request and comments only on **software architecture** problems: a change that
 breaks its callers, code that copies or bypasses what already exists, a layer importing what it
 shouldn't, a new import cycle, state shared by accident. Facts like broken calls, cycles and rule
 breaks are worked out **by code**; the AI explains the rest. The merge confidence score is also
-computed by code. About **$0.02 a review**, and **the PR's code never runs**.
+computed by code. 
 
 <p align="center">
   <a href="https://github.com/abdullahali785/Food-Delivery/pull/1"><img src="docs/readme-summary.png" width="720" alt="ArchReview's summary comment on a pull request: merge confidence 0/10, then two critical breaking changes (eta_minutes and PricingService.quote, with the callers that still use the old form), refund logic in the wrong place and a new import cycle, each with its fix"></a>
@@ -32,7 +32,7 @@ computed by code. About **$0.02 a review**, and **the PR's code never runs**.
 
 ## Quick start
 
-1. Add your Anthropic API key as a repository secret named `AI_API_KEY` (Settings → Secrets and variables → Actions).
+1. Add your AI's API key as a repository secret named `AI_API_KEY` (Settings → Secrets and variables → Actions).
 2. Copy [`templates/archreview.yml`](templates/archreview.yml) to `.github/workflows/archreview.yml`.
 3. Run it once by hand (Actions → **ArchReview** → Run workflow) to index your default branch.
 
